@@ -1,0 +1,201 @@
+import React, { useMemo, useState } from 'react';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+
+import type { TransactionView } from '@core/contracts';
+
+import { AmountText, CreditsText } from '../components/AmountText';
+import { CoinBadge } from '../components/icons';
+import { NeoButton } from '../components/NeoButton';
+import { NeoCard } from '../components/NeoCard';
+import { NeoChip } from '../components/NeoChip';
+import { Screen } from '../components/Screen';
+import { SectionTitle } from '../components/SectionTitle';
+import { EconomyHealthScreen } from '../screens/EconomyHealthScreen';
+import { EditTransactionScreen } from '../screens/EditTransactionScreen';
+import { formatCents } from '../format/formatCents';
+import { useEconomy } from '../hooks/economy';
+import type { RootTabParamList } from '../navigation/AppNavigator';
+import { COLORS, FONTS, RADII, TYPE } from '../theme/tokens';
+
+type Nav = BottomTabNavigationProp<RootTabParamList, 'Inicio'>;
+
+const DEMO = {
+  nominal: 14850,
+  effective: 17850,
+  spendable: 5355,
+  debt: 0,
+  debtLimit: 1785,
+  streak: 12,
+};
+
+function MovementRow({ tx, onPress }: { tx: TransactionView; onPress?: () => void }) {
+  const isDebt = tx.kind === 'DEBT_PAYMENT';
+  const title = isDebt ? 'Pago de deuda' : tx.activityName;
+  const subtitle = isDebt ? 'Sistema' : `${tx.categoryName} · ${tx.qty} registros`;
+
+  return (
+    <Pressable
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={onPress ? `Editar ${title}` : undefined}
+      accessibilityHint={onPress ? 'Abre la edición dentro de la ventana de 24 h' : undefined}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [styles.movement, pressed && { opacity: 0.7 }]}
+    >
+      <View style={styles.movementText}>
+        <Text style={styles.movementTitle}>{title}</Text>
+        <Text style={styles.movementSubtitle}>{subtitle}</Text>
+      </View>
+      <AmountText cents={tx.amount} kind={tx.kind} />
+      {onPress ? <Text style={styles.chevron}>›</Text> : null}
+    </Pressable>
+  );
+}
+
+export function HomeScreen() {
+  const navigation = useNavigation<Nav>();
+  const eco = useEconomy();
+  const [healthOpen, setHealthOpen] = useState(false);
+  const [editing, setEditing] = useState<TransactionView | null>(null);
+
+  const summary = eco.dashboard?.summary;
+  const nominal = summary?.nominal ?? DEMO.nominal;
+  const effective = summary?.effective ?? DEMO.effective;
+  const spendable = summary?.spendableToday ?? DEMO.spendable;
+  const debt = summary?.debt ?? DEMO.debt;
+  const debtLimit = summary?.debtLimit ?? DEMO.debtLimit;
+  const streak = eco.dashboard?.streakDays ?? DEMO.streak;
+  const movements = eco.dashboard?.todayTransactions ?? [];
+  const health = eco.dashboard?.health;
+
+  const greeting = useMemo(() => {
+    if (debt > 0) return 'Deberías. El banco lleva la cuenta.';
+    if ((eco.dashboard?.todayTransactions.length ?? 0) > 0) {
+      return 'Hoy te portaste bien. El banco está sospechosamente orgulloso.';
+    }
+    return 'El banco abre a las 04:00. Tú decides qué haces con el día.';
+  }, [debt, eco.dashboard]);
+
+  return (
+    <Screen testID="home-screen">
+      <View style={styles.top}>
+        <View style={styles.logo}>
+          <Text style={styles.logoText}>VICIO{'\n'}CAPITAL</Text>
+        </View>
+        <NeoChip label={`Racha ${streak} días`} color={COLORS.green} />
+      </View>
+
+      <Text style={styles.greeting}>{greeting}</Text>
+
+      <NeoCard color={COLORS.tint} style={styles.balanceCard}>
+        <View style={styles.coin}>
+          <CoinBadge size={60} />
+        </View>
+        <Text style={styles.balanceLabel}>Saldo</Text>
+        <CreditsText cents={nominal} size={TYPE.display} />
+        <Text style={styles.balanceSubtitle}>
+          créditos · valen {formatCents(effective)} con bono de antigüedad
+        </Text>
+      </NeoCard>
+
+      <View style={styles.grid}>
+        <NeoCard style={styles.mini}>
+          <Text style={styles.miniLabel}>Gastable hoy (30%)</Text>
+          <CreditsText cents={spendable} size={24} />
+        </NeoCard>
+        <NeoCard style={styles.mini}>
+          <Text style={styles.miniLabel}>Deuda (límite {formatCents(debtLimit)})</Text>
+          <CreditsText cents={debt} size={24} />
+        </NeoCard>
+      </View>
+
+      <View style={styles.grid}>
+        <View style={styles.gridItem}>
+          <NeoButton
+            label="Ganar"
+            variant="green"
+            onPress={() => navigation.navigate('Registrar', { mode: 'EARN' })}
+          />
+        </View>
+        <View style={styles.gridItem}>
+          <NeoButton
+            label="Gastar"
+            variant="pink"
+            onPress={() => navigation.navigate('Registrar', { mode: 'SPEND' })}
+          />
+        </View>
+      </View>
+
+      <SectionTitle action={<NeoChip label="Salud" onPress={() => setHealthOpen(true)} size={12} />}>
+        Movimientos de hoy
+      </SectionTitle>
+
+      <NeoCard style={styles.movements}>
+        {movements.length === 0 ? (
+          <Text style={styles.empty}>
+            Sin movimientos todavía. La racha no se construye mirando la pantalla.
+          </Text>
+        ) : (
+          movements.map((tx) => (
+            <MovementRow
+              key={tx.id}
+              tx={tx}
+              onPress={tx.isEditable ? () => setEditing(tx) : undefined}
+            />
+          ))
+        )}
+      </NeoCard>
+
+      <Text style={styles.editHint}>
+        Toca un movimiento para editarlo o eliminarlo. Solo durante las primeras 24 h.
+      </Text>
+
+      {eco.error ? <Text style={styles.error}>{eco.error}</Text> : null}
+
+      <Modal visible={healthOpen} animationType="slide" onRequestClose={() => setHealthOpen(false)}>
+        <EconomyHealthScreen health={health} onClose={() => setHealthOpen(false)} />
+      </Modal>
+
+      {editing ? (
+        <EditTransactionScreen tx={editing} onClose={() => setEditing(null)} />
+      ) : null}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  logo: {
+    backgroundColor: COLORS.ink,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADII.logo,
+    transform: [{ rotate: '-3deg' }],
+  },
+  logoText: {
+    fontFamily: FONTS.heading,
+    fontSize: 20,
+    lineHeight: 19,
+    color: COLORS.yellow,
+  },
+  greeting: { fontFamily: FONTS.body, fontSize: TYPE.body, lineHeight: 20, color: COLORS.ink },
+  balanceCard: { paddingVertical: 16, paddingHorizontal: 18 },
+  coin: { position: 'absolute', right: 14, top: 12 },
+  balanceLabel: { fontFamily: FONTS.bodyBold, fontSize: 14, color: COLORS.ink },
+  balanceSubtitle: { fontFamily: FONTS.body, fontSize: 13, color: COLORS.ink, marginTop: 2 },
+  grid: { flexDirection: 'row', gap: 12 },
+  gridItem: { flex: 1 },
+  mini: { flex: 1, paddingVertical: 12 },
+  miniLabel: { fontFamily: FONTS.body, fontSize: 12, color: COLORS.ink, opacity: 0.75 },
+  movements: { gap: 10 },
+  movement: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  movementText: { flex: 1 },
+  movementTitle: { fontFamily: FONTS.bodyBold, fontSize: 14, color: COLORS.ink },
+  movementSubtitle: { fontFamily: FONTS.body, fontSize: 12, color: COLORS.ink, opacity: 0.7 },
+  chevron: { fontFamily: FONTS.heading, fontSize: 22, color: COLORS.ink },
+  empty: { fontFamily: FONTS.body, fontSize: 13, color: COLORS.ink, opacity: 0.8 },
+  editHint: { fontFamily: FONTS.body, fontSize: 11, color: COLORS.ink, opacity: 0.6 },
+  error: { fontFamily: FONTS.bodyBold, fontSize: 12, color: COLORS.danger },
+});

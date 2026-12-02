@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "Vicio Capital",
+    "slug": "vicio-capital",
+    "version": "0.0.1",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/monochrome-icon.png",
+        "backgroundColor": "#1A1033"
+      },
+      "package": "com.viciocapital.app",
+      "versionCode": 1
+    },
+    "plugins": [
+      "expo-sqlite",
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#FFE08A",
+          "defaultChannel": "peso-mensual"
+        }
+      ]
+    ],
+    "ios": {
+      "supportsTablet": false,
+      "buildNumber": "1"
+    },
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#1A1033"
+    }
+  }
+}
