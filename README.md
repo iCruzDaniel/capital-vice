@@ -67,6 +67,8 @@ La UI nunca calcula reglas: pide al servicio y pinta lo que recibe. Toda la econ
 
 ## Cómo ejecutarlo
 
+Requiere Node 22.13 o superior; la versión recomendada es la 24 LTS (`nvm use` lee el `.nvmrc`).
+
 ```bash
 npm install
 npx expo start --lan
