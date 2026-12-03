@@ -25,7 +25,8 @@
           "color": "#FFE08A",
           "defaultChannel": "peso-mensual"
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "ios": {
       "supportsTablet": false,
