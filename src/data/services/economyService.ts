@@ -517,19 +517,17 @@ export function createEconomyService(db: SQLiteDatabase): EconomyService {
         activities,
         todayTransactions: today.map((row) => ({
           ...toTransactionView(row),
-          isEditable: canEditTransaction(
-            { timestamp: row.timestamp, deletedAt: row.deleted_at },
-            at,
-            cfg,
-          ).allowed,
+          isEditable:
+            (row.kind === 'EARN' || row.kind === 'SPEND') &&
+            canEditTransaction({ timestamp: row.timestamp, deletedAt: row.deleted_at }, at, cfg)
+              .allowed,
         })),
         recentTransactions: recent.map((row) => ({
           ...toTransactionView(row),
-          isEditable: canEditTransaction(
-            { timestamp: row.timestamp, deletedAt: row.deleted_at },
-            at,
-            cfg,
-          ).allowed,
+          isEditable:
+            (row.kind === 'EARN' || row.kind === 'SPEND') &&
+            canEditTransaction({ timestamp: row.timestamp, deletedAt: row.deleted_at }, at, cfg)
+              .allowed,
         })),
         vaultLots: await vaultViews(at, cfg),
         categories: await listCategories(db),
@@ -548,7 +546,9 @@ export function createEconomyService(db: SQLiteDatabase): EconomyService {
       const rows = day ? await listByDay(db, day) : await listRecent(db, 50);
       return rows.map((row) => ({
         ...toTransactionView(row),
-        isEditable: canEditTransaction({ timestamp: row.timestamp, deletedAt: row.deleted_at }, at, cfg).allowed,
+        isEditable:
+          (row.kind === 'EARN' || row.kind === 'SPEND') &&
+          canEditTransaction({ timestamp: row.timestamp, deletedAt: row.deleted_at }, at, cfg).allowed,
       }));
     },
 

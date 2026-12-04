@@ -3,7 +3,6 @@ import { DEFAULT_CONFIG } from '@core/config';
 import type { Activity, Category, CreditLot, Transaction } from '@core/types';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { countCategories, insertCategory } from '../repositories/categoryRepo';
 import { insertActivity } from '../repositories/activityRepo';
 import { insertLot } from '../repositories/lotRepo';
 import { insertTransaction } from '../repositories/transactionRepo';
@@ -109,12 +108,12 @@ export async function seedBaseData(db: SQLiteDatabase): Promise<void> {
   await seedConfig(db);
   await db.runAsync('INSERT OR IGNORE INTO debt (id, amount) VALUES (1, 0)');
 
-  const existing = await countCategories(db);
-  if (existing > 0) return;
-
   await db.withTransactionAsync(async () => {
     for (const category of CATEGORIES) {
-      await insertCategory(db, category);
+      await db.runAsync(
+        'INSERT OR IGNORE INTO categories (id, parent_id, name, color, sort_order, archived) VALUES (?, NULL, ?, ?, ?, ?)',
+        [category.id, category.name, category.color, category.sortOrder, category.archived ? 1 : 0],
+      );
     }
   });
 }
