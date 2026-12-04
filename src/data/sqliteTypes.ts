@@ -1,7 +1,6 @@
 /** Raw row shapes exactly as SQLite returns them. Booleans are 0/1 integers. */
 export interface CategoryRow {
   id: string;
-  parent_id: string | null;
   name: string;
   color: string;
   sort_order: number;
@@ -25,6 +24,8 @@ export interface ActivityRow {
 export interface ActivityJoinedRow extends ActivityRow {
   category_name: string;
   category_color: string;
+  category_ids: string | null;
+  category_names: string | null;
 }
 
 export interface TransactionRow {
@@ -43,6 +44,7 @@ export interface TransactionRow {
 export interface TransactionJoinedRow extends TransactionRow {
   activity_name: string | null;
   category_name: string | null;
+  category_names: string | null;
   activity_kind: 'EARN' | 'SPEND' | null;
 }
 

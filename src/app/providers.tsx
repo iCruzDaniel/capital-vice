@@ -8,15 +8,18 @@ import React, {
   useState,
 } from 'react';
 import { DEFAULT_CONFIG } from '@core/config';
-import type { Activity, ConfigSistema, Weight } from '@core/types';
+import type { Activity, Category, ConfigSistema, Weight } from '@core/types';
 import type {
   ActivityPatch,
   DashboardData,
+  DatabaseStatus,
   EconomyService,
   NewActivityInput,
+  NewCategoryInput,
   RegisterResult,
 } from '@core/contracts';
-import { createEconomyService, openAppDatabase } from '@data/index';
+import { createDevDatabaseTools, createEconomyService, openAppDatabase } from '@data/index';
+import type { DevDatabaseTools } from '@data/db/devTools';
 import { EconomyContext, type EconomyContextValue } from '@ui/hooks/economy';
 
 interface AppContextValue {
@@ -29,6 +32,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
+  const [databaseStatus, setDatabaseStatus] = useState<DatabaseStatus | null>(null);
+  const [devTools, setDevTools] = useState<DevDatabaseTools | null>(null);
   const [service, setService] = useState<EconomyService | null>(null);
 
   const serviceRef = useRef<EconomyService | null>(null);
@@ -61,6 +66,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const result = await requireService().registerSpend({ activityId, qty });
       await refresh();
       return result;
+    },
+    [refresh, requireService],
+  );
+
+  const createCategory = useCallback(
+    async (input: NewCategoryInput): Promise<Category> => {
+      const created = await requireService().createCategory(input);
+      await refresh();
+      return created;
     },
     [refresh, requireService],
   );
@@ -114,8 +128,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const db = await openAppDatabase();
         const created = createEconomyService(db);
-        await created.initialize();
-        const data = await created.getDashboard();
+        const status = await created.initialize();
+        const tools = __DEV__ ? createDevDatabaseTools(db) : null;
+        const data = status.state === 'newer' ? null : await created.getDashboard();
         if (!aliveRef.current) {
           await created.close();
           return;
@@ -123,6 +138,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         opened = created;
         serviceRef.current = created;
         setService(created);
+        setDatabaseStatus(status);
+        setDevTools(tools);
         setDashboard(data);
         setReady(true);
       } catch (cause) {
@@ -145,10 +162,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ready,
       error,
       dashboard,
+      databaseStatus,
+      devTools,
       service,
       refresh,
       registerGain,
       registerSpend,
+      createCategory,
       createActivity,
       updateActivity,
       changeWeight,
@@ -159,10 +179,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ready,
       error,
       dashboard,
+      databaseStatus,
+      devTools,
       service,
       refresh,
       registerGain,
       registerSpend,
+      createCategory,
       createActivity,
       updateActivity,
       changeWeight,

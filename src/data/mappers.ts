@@ -19,6 +19,13 @@ import type {
   WeightHistoryRow,
 } from './sqliteTypes';
 
+const LIST_SEPARATOR = '\u001f';
+
+export function splitList(value: string | null | undefined): string[] {
+  if (!value) return [];
+  return value.split(LIST_SEPARATOR).filter(Boolean);
+}
+
 export function toBool(value: number): boolean {
   return value === 1;
 }
@@ -30,7 +37,6 @@ export function fromBool(value: boolean): number {
 export function toCategory(row: CategoryRow): Category {
   return {
     id: row.id,
-    parentId: row.parent_id,
     name: row.name,
     color: row.color,
     sortOrder: row.sort_order,
@@ -38,10 +44,11 @@ export function toCategory(row: CategoryRow): Category {
   };
 }
 
-export function toActivity(row: ActivityRow): Activity {
+export function toActivity(row: ActivityRow & { category_ids?: string | null }): Activity {
+  const categoryIds = splitList(row.category_ids);
   return {
     id: row.id,
-    categoryId: row.category_id,
+    categoryIds: categoryIds.length > 0 ? categoryIds : [row.category_id],
     kind: row.kind,
     name: row.name,
     weight: row.weight as Weight,
@@ -54,8 +61,17 @@ export function toActivity(row: ActivityRow): Activity {
   };
 }
 
-export function toActivityView(row: ActivityJoinedRow): Activity & { categoryName: string; categoryColor: string } {
-  return { ...toActivity(row), categoryName: row.category_name, categoryColor: row.category_color };
+export function toActivityView(
+  row: ActivityJoinedRow,
+): Activity & { categoryName: string; categoryNames: string[]; categoryColor: string } {
+  const categoryNames = splitList(row.category_names);
+  const names = categoryNames.length > 0 ? categoryNames : [row.category_name];
+  return {
+    ...toActivity(row),
+    categoryName: names.join(' · '),
+    categoryNames: names,
+    categoryColor: row.category_color,
+  };
 }
 
 export function toTransaction(row: TransactionRow): Transaction {
@@ -74,10 +90,13 @@ export function toTransaction(row: TransactionRow): Transaction {
 }
 
 export function toTransactionView(row: TransactionJoinedRow) {
+  const categoryNames = splitList(row.category_names);
+  const names = categoryNames.length > 0 ? categoryNames : row.category_name ? [row.category_name] : [];
   return {
     ...toTransaction(row),
     activityName: row.activity_name ?? 'Ajuste',
-    categoryName: row.category_name ?? 'Sistema',
+    categoryName: names.length > 0 ? names.join(' · ') : 'Sistema',
+    categoryNames: names.length > 0 ? names : ['Sistema'],
     activityKind: row.activity_kind,
   };
 }

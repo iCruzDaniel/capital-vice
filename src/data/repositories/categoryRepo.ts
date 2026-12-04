@@ -24,8 +24,8 @@ export async function findCategory(db: SQLiteDatabase, id: string): Promise<Cate
 export async function insertCategory(db: SQLiteDatabase, category: Category): Promise<void> {
   await run(
     db,
-    'INSERT INTO categories (id, parent_id, name, color, sort_order, archived) VALUES (?, ?, ?, ?, ?, ?)',
-    [category.id, category.parentId, category.name, category.color, category.sortOrder, category.archived ? 1 : 0],
+    'INSERT INTO categories (id, name, color, sort_order, archived) VALUES (?, ?, ?, ?, ?)',
+    [category.id, category.name, category.color, category.sortOrder, category.archived ? 1 : 0],
   );
 }
 
@@ -40,14 +40,6 @@ export async function nextCategorySortOrder(db: SQLiteDatabase): Promise<number>
     'SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM categories',
   );
   return row?.next ?? 1;
-}
-
-export async function updateCategoryParent(
-  db: SQLiteDatabase,
-  id: string,
-  parentId: string | null,
-): Promise<void> {
-  await run(db, 'UPDATE categories SET parent_id = ? WHERE id = ?', [parentId, id]);
 }
 
 export async function updateCategoryFields(
@@ -74,31 +66,18 @@ export async function updateCategoryFields(
   await run(db, `UPDATE categories SET ${sets.join(', ')} WHERE id = ?`, params);
 }
 
-/** Archiving a category archives its whole subtree and the habits inside it. */
-export async function setCategoryTreeArchived(
+export async function setCategoryArchived(
   db: SQLiteDatabase,
-  rootId: string,
+  categoryId: string,
   archived: boolean,
 ): Promise<void> {
   const flag = archived ? 1 : 0;
   await run(
     db,
-    `WITH RECURSIVE subtree(id) AS (
-       SELECT id FROM categories WHERE id = ?
-       UNION ALL
-       SELECT c.id FROM categories c JOIN subtree s ON c.parent_id = s.id
-     )
-     UPDATE activities SET archived = ? WHERE category_id IN (SELECT id FROM subtree)`,
-    [rootId, flag],
+    `UPDATE activities SET archived = ?
+     WHERE category_id = ?
+        OR id IN (SELECT activity_id FROM activity_categories WHERE category_id = ?)`,
+    [flag, categoryId, categoryId],
   );
-  await run(
-    db,
-    `WITH RECURSIVE subtree(id) AS (
-       SELECT id FROM categories WHERE id = ?
-       UNION ALL
-       SELECT c.id FROM categories c JOIN subtree s ON c.parent_id = s.id
-     )
-     UPDATE categories SET archived = ? WHERE id IN (SELECT id FROM subtree)`,
-    [rootId, flag],
-  );
+  await run(db, 'UPDATE categories SET archived = ? WHERE id = ?', [flag, categoryId]);
 }

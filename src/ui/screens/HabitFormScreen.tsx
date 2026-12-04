@@ -1,18 +1,31 @@
 import React from 'react';
-import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 import type { ActivityPatch, NewActivityInput } from '@core/contracts';
 import type { ActivityKind, Unit, Weight } from '@core/types';
 
+import { FieldLabel } from '../components/FieldLabel';
 import { KindToggle, type KindOption } from '../components/KindToggle';
 import { NeoButton } from '../components/NeoButton';
+import { NeoCard } from '../components/NeoCard';
 import { NeoChip } from '../components/NeoChip';
 import { NeoInput } from '../components/NeoInput';
 import { Screen } from '../components/Screen';
 import { ScreenHeader } from '../components/ScreenHeader';
+import { ToastHost, useToast } from '../components/Toast';
 import { WeightPicker } from '../components/WeightPicker';
 import { useEconomy } from '../hooks/economy';
-import { COLORS, FONTS, RADII, TYPE } from '../theme/tokens';
+import { COLORS, FONTS, RADII } from '../theme/tokens';
 
 export type HabitFormMode = 'create' | 'editAll' | 'editWeight';
 
@@ -36,6 +49,15 @@ const KIND_OPTIONS: KindOption<ActivityKind>[] = [
   { value: 'SPEND', label: 'Vicio', hint: 'los resta', color: COLORS.pink },
 ];
 
+const CATEGORY_COLORS = [
+  { name: 'Verde', value: COLORS.green },
+  { name: 'Amarillo', value: COLORS.yellow },
+  { name: 'Rosa', value: COLORS.pink },
+  { name: 'Azul', value: '#7CC6FF' },
+  { name: 'Lila', value: '#B79CFF' },
+  { name: 'Naranja', value: '#FF9F5C' },
+];
+
 const TITLES: Record<HabitFormMode, string> = {
   create: 'Nuevo hábito',
   editAll: 'Editar hábito',
@@ -50,6 +72,7 @@ export function HabitFormScreen({
   onSaved,
 }: HabitFormScreenProps) {
   const eco = useEconomy();
+  const { showToast } = useToast();
   const activities = eco.dashboard?.activities ?? [];
   const categories = eco.dashboard?.categories ?? [];
   const activity = activityId ? activities.find((item) => item.id === activityId) ?? null : null;
@@ -59,7 +82,7 @@ export function HabitFormScreen({
 
   const [kind, setKind] = React.useState<ActivityKind>(activity?.kind ?? defaultKind);
   const [name, setName] = React.useState(activity?.name ?? '');
-  const [categoryId, setCategoryId] = React.useState<string | null>(activity?.categoryId ?? null);
+  const [categoryIds, setCategoryIds] = React.useState<string[]>(activity?.categoryIds ?? []);
   const [weight, setWeight] = React.useState<Weight>(activity?.weight ?? 3);
   const [unit, setUnit] = React.useState<Unit>(activity?.unit ?? 'MIN');
   const [refAmount, setRefAmount] = React.useState(String(activity?.refAmount ?? 30));
@@ -68,19 +91,72 @@ export function HabitFormScreen({
     activity?.weeklyTarget === null || activity?.weeklyTarget === undefined ? '' : String(activity.weeklyTarget),
   );
   const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const [categoryModalOpen, setCategoryModalOpen] = React.useState(false);
+  const [newCategoryName, setNewCategoryName] = React.useState('');
+  const [newCategoryColor, setNewCategoryColor] = React.useState<string>(CATEGORY_COLORS[0].value);
+  const [categoryBusy, setCategoryBusy] = React.useState(false);
+  const categoryNameInput = React.useRef<React.ComponentRef<typeof TextInput>>(null);
 
-  const leaves = categories.filter(
-    (category) => !categories.some((child) => child.parentId === category.id),
-  );
-  const effectiveCategory = categoryId ?? leaves[0]?.id ?? null;
+  const selectedCategoryIds =
+    categoryIds.length > 0 ? categoryIds : categories[0] ? [categories[0].id] : [];
+
+  const toggleCategory = (id: string) => {
+    setCategoryIds((current) => {
+      const active = current.length > 0 ? current : selectedCategoryIds;
+      if (active.includes(id)) {
+        return active.length === 1 ? active : active.filter((value) => value !== id);
+      }
+      return [...active, id];
+    });
+  };
+
+  React.useEffect(() => {
+    if (!categoryModalOpen) return;
+    const timer = setTimeout(() => categoryNameInput.current?.focus(), 180);
+    return () => clearTimeout(timer);
+  }, [categoryModalOpen]);
+
+  const openCategoryModal = () => {
+    setNewCategoryName('');
+    setNewCategoryColor(CATEGORY_COLORS[0].value);
+    setCategoryModalOpen(true);
+  };
+
+  const closeCategoryModal = () => {
+    if (!categoryBusy) setCategoryModalOpen(false);
+  };
+
+  const createCategory = async () => {
+    const categoryName = newCategoryName.trim();
+    if (categoryName.length < 2) {
+      showToast({ message: 'Escribe al menos 2 letras para la categoría.', tone: 'error' });
+      return;
+    }
+    setCategoryBusy(true);
+    try {
+      const created = await eco.createCategory({ name: categoryName, color: newCategoryColor });
+      setCategoryIds((current) => {
+        const active = current.length > 0 ? current : selectedCategoryIds;
+        return [...active, created.id];
+      });
+      setCategoryModalOpen(false);
+      showToast({ message: `Categoría «${created.name}» creada.`, tone: 'success' });
+    } catch (err) {
+      showToast({
+        message: err instanceof Error ? err.message : 'No se pudo crear la categoría.',
+        tone: 'error',
+      });
+    } finally {
+      setCategoryBusy(false);
+    }
+  };
 
   const refValue = Math.round(Number(refAmount.replace(',', '.')));
   const fullValue = Math.round(Number(dailyFullCount.replace(',', '.')));
   const weeklyValue = weeklyTarget.trim() === '' ? null : Math.round(Number(weeklyTarget));
   const fieldsValid =
     name.trim().length >= 2 &&
-    effectiveCategory !== null &&
+    selectedCategoryIds.length > 0 &&
     Number.isFinite(refValue) &&
     refValue > 0 &&
     Number.isFinite(fullValue) &&
@@ -91,11 +167,11 @@ export function HabitFormScreen({
   const save = async () => {
     if (!valid) return;
     setBusy(true);
-    setError(null);
     try {
-      if (mode === 'create' && effectiveCategory) {
+      let message = 'Cambios guardados.';
+      if (mode === 'create' && selectedCategoryIds.length > 0) {
         const input: NewActivityInput = {
-          categoryId: effectiveCategory,
+          categoryIds: selectedCategoryIds,
           kind,
           name: name.trim(),
           weight,
@@ -105,25 +181,32 @@ export function HabitFormScreen({
           weeklyTarget: weeklyValue,
         };
         await eco.createActivity(input);
+        message = `Hábito «${input.name}» creado.`;
       } else if (mode === 'editWeight' && activityId) {
         await eco.changeWeight(activityId, weight);
+        message = `Peso de «${activity?.name ?? name.trim()}» actualizado.`;
       } else if (mode === 'editAll' && activityId && activity) {
         if (weight !== activity.weight) {
           await eco.changeWeight(activityId, weight);
         }
         const patch: ActivityPatch = {
           name: name.trim(),
-          categoryId: effectiveCategory ?? undefined,
+          categoryIds: selectedCategoryIds,
           unit,
           refAmount: refValue,
           dailyFullCount: fullValue,
           weeklyTarget: weeklyValue,
         };
         await eco.updateActivity(activityId, patch);
+        message = `Cambios guardados en «${patch.name}».`;
       }
+      showToast({ message, tone: 'success' });
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo guardar el hábito.');
+      showToast({
+        message: err instanceof Error ? err.message : 'No se pudo guardar el hábito.',
+        tone: 'error',
+      });
     } finally {
       setBusy(false);
     }
@@ -162,7 +245,10 @@ export function HabitFormScreen({
         />
 
         <ScrollView contentContainerStyle={styles.form} showsVerticalScrollIndicator={false}>
-          <Text style={styles.label}>Tipo</Text>
+          <FieldLabel
+            label="Tipo"
+            info="Beneficio suma créditos al registrar; Vicio los descuenta. El tipo queda fijo al editar."
+          />
           <KindToggle
             options={KIND_OPTIONS}
             value={kind}
@@ -172,6 +258,7 @@ export function HabitFormScreen({
 
           <NeoInput
             label="Nombre"
+            info="Nombre corto que verás en Inicio, Registrar y la Bóveda."
             value={name}
             onChangeText={setName}
             placeholder="Correr"
@@ -179,19 +266,44 @@ export function HabitFormScreen({
             editable={!weightOnly}
           />
 
-          <Text style={styles.label}>Categoría</Text>
-          <View style={styles.wrap}>
-            {leaves.map((category) => (
+          <FieldLabel
+            label="Categorías"
+            info="Puedes elegir varias. La primera es la principal y decide el lote de la Bóveda; las demás sirven para filtrar."
+          />
+          <View style={styles.categoryRow}>
+            <ScrollView
+              horizontal
+              nestedScrollEnabled
+              showsHorizontalScrollIndicator={false}
+              style={styles.categoryScroll}
+              contentContainerStyle={styles.categoryChips}
+            >
+              {categories.map((category) => (
+                <NeoChip
+                  key={category.id}
+                  label={category.name}
+                  active={selectedCategoryIds.includes(category.id)}
+                  onPress={weightOnly ? undefined : () => toggleCategory(category.id)}
+                />
+              ))}
+            </ScrollView>
+            {!weightOnly ? (
               <NeoChip
-                key={category.id}
-                label={category.name}
-                active={effectiveCategory === category.id}
-                onPress={weightOnly ? undefined : () => setCategoryId(category.id)}
+                label="+ Nueva"
+                dashed
+                onPress={openCategoryModal}
+                style={styles.addCategory}
               />
-            ))}
+            ) : null}
           </View>
+          {!weightOnly ? (
+            <Text style={styles.categoryHint}>Puedes elegir varias; la primera manda en la Bóveda.</Text>
+          ) : null}
 
-          <Text style={styles.label}>Peso</Text>
+          <FieldLabel
+            label="Peso"
+            info="De 1 a 5. Un peso mayor paga más por registro, pero también encarece los vicios. Solo se cambia una vez al mes."
+          />
           <WeightPicker value={weight} onChange={setWeight} />
           {weightOnly ? (
             <Text style={styles.helper}>
@@ -199,7 +311,10 @@ export function HabitFormScreen({
             </Text>
           ) : null}
 
-          <Text style={styles.label}>Unidad</Text>
+          <FieldLabel
+            label="Unidad"
+            info="Cómo mides el hábito: minutos, repeticiones, veces o unidades libres."
+          />
           <View style={styles.wrap}>
             {UNITS.map((option) => (
               <NeoChip
@@ -214,24 +329,29 @@ export function HabitFormScreen({
           <View style={styles.pair}>
             <NeoInput
               label="Referencia"
+              info="Cantidad de unidades que completan un registro. Ejemplo: 30 minutos si corres 30 minutos."
               value={refAmount}
               onChangeText={setRefAmount}
               keyboardType="number-pad"
               maxLength={4}
               editable={!weightOnly}
+              containerStyle={styles.pairItem}
             />
             <NeoInput
               label="Completos/día"
+              info="Registros completos que puedes hacer al día antes de que el pago extra se reduzca."
               value={dailyFullCount}
               onChangeText={setDailyFullCount}
               keyboardType="number-pad"
               maxLength={2}
               editable={!weightOnly}
+              containerStyle={styles.pairItem}
             />
           </View>
 
           <NeoInput
             label="Meta semanal (opcional)"
+            info="Objetivo opcional de registros por semana. Es una guía; no bloquea registrar más."
             value={weeklyTarget}
             onChangeText={setWeeklyTarget}
             keyboardType="number-pad"
@@ -247,8 +367,6 @@ export function HabitFormScreen({
             </Text>
           ) : null}
 
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-
           <NeoButton
             label={busy ? 'Guardando…' : saveLabel}
             variant="yellow"
@@ -257,6 +375,84 @@ export function HabitFormScreen({
           />
         </ScrollView>
       </Screen>
+      <ToastHost />
+      <Modal
+        visible={categoryModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={closeCategoryModal}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <ScrollView
+            style={styles.modalScrollView}
+            contentContainerStyle={styles.modalScroll}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <NeoCard style={styles.modalCard}>
+              <Text style={styles.modalTitle}>Nueva categoría</Text>
+              <Text style={styles.modalSubtitle}>
+                Un nombre y un color. Quedará disponible en todos tus hábitos.
+              </Text>
+              <NeoInput
+                label="Nombre"
+                info="Nombre visible en filtros y tarjetas. Debe tener al menos 2 letras."
+                inputRef={categoryNameInput}
+                value={newCategoryName}
+                onChangeText={setNewCategoryName}
+                placeholder="Estudio"
+                maxLength={30}
+              />
+              <FieldLabel
+                label="Color"
+                info="Solo ayuda a distinguir la categoría. No cambia el saldo ni las recompensas."
+              />
+              <View style={styles.swatches}>
+                {CATEGORY_COLORS.map((color) => (
+                  <Pressable
+                    key={color.value}
+                    accessibilityRole="radio"
+                    accessibilityLabel={`Color ${color.name}`}
+                    accessibilityState={{ selected: newCategoryColor === color.value }}
+                    onPress={() => setNewCategoryColor(color.value)}
+                    style={[
+                      styles.swatch,
+                      { backgroundColor: color.value },
+                      newCategoryColor === color.value && styles.swatchSelected,
+                    ]}
+                  >
+                    {newCategoryColor === color.value ? (
+                      <Text style={styles.swatchCheck}>✓</Text>
+                    ) : null}
+                  </Pressable>
+                ))}
+              </View>
+              <View style={styles.modalActions}>
+                <NeoButton
+                  label="Cancelar"
+                  variant="white"
+                  compact
+                  disabled={categoryBusy}
+                  onPress={closeCategoryModal}
+                  style={styles.modalButton}
+                />
+                <NeoButton
+                  label={categoryBusy ? 'Creando…' : 'Crear categoría'}
+                  variant="yellow"
+                  compact
+                  disabled={categoryBusy || newCategoryName.trim().length < 2}
+                  onPress={createCategory}
+                  style={styles.modalButton}
+                />
+              </View>
+            </NeoCard>
+          </ScrollView>
+          <ToastHost />
+        </KeyboardAvoidingView>
+      </Modal>
     </Modal>
   );
 }
@@ -264,9 +460,20 @@ export function HabitFormScreen({
 const styles = StyleSheet.create({
   subtitle: { fontFamily: FONTS.body, fontSize: 12, lineHeight: 17, color: COLORS.ink, opacity: 0.75 },
   form: { gap: 12, paddingBottom: 24 },
-  label: { fontFamily: FONTS.bodyBold, fontSize: 13, color: COLORS.ink },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
+  categoryRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  categoryScroll: { flex: 1 },
+  categoryChips: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 2 },
+  addCategory: { flexShrink: 0 },
   pair: { flexDirection: 'row', gap: 12 },
+  pairItem: { flex: 1 },
+  categoryHint: {
+    fontFamily: FONTS.body,
+    fontSize: 11,
+    lineHeight: 16,
+    color: COLORS.ink,
+    opacity: 0.65,
+  },
   helper: {
     fontFamily: FONTS.body,
     fontSize: 12,
@@ -279,5 +486,31 @@ const styles = StyleSheet.create({
     borderRadius: RADII.input,
     padding: 10,
   },
-  error: { fontFamily: FONTS.bodyBold, fontSize: 12, color: COLORS.danger },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(26, 16, 51, 0.55)',
+  },
+  modalScrollView: { flex: 1 },
+  modalScroll: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalCard: { width: '100%', maxWidth: 420, alignSelf: 'center', gap: 12 },
+  modalTitle: { fontFamily: FONTS.heading, fontSize: 22, color: COLORS.ink },
+  modalSubtitle: { fontFamily: FONTS.body, fontSize: 12, lineHeight: 17, color: COLORS.ink, opacity: 0.72 },
+  swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  swatch: {
+    width: 38,
+    height: 38,
+    borderRadius: RADII.chip,
+    borderWidth: 3,
+    borderColor: COLORS.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatchSelected: { borderWidth: 6 },
+  swatchCheck: { fontFamily: FONTS.bodyBold, fontSize: 16, color: COLORS.ink },
+  modalActions: { flexDirection: 'row', gap: 10, marginTop: 2 },
+  modalButton: { flex: 1 },
 });

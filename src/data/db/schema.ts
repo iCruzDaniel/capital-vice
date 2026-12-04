@@ -1,5 +1,5 @@
-/** SQL for version 1 of the ledger. Every statement must be idempotent. */
-export const SCHEMA_VERSION = 1;
+/** SQL migrations. Every statement must be idempotent. */
+export const SCHEMA_VERSION = 3;
 
 export const SCHEMA_V1: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS categories (
@@ -77,4 +77,27 @@ export const SCHEMA_V1: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS idx_consumptions_tx ON lot_consumptions (tx_id)`,
   `CREATE INDEX IF NOT EXISTS idx_weight_history_activity ON weight_history (activity_id, changed_at)`,
   `INSERT OR IGNORE INTO debt (id, amount) VALUES (1, 0)`,
+];
+
+export const SCHEMA_V2: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS activity_categories (
+    activity_id TEXT NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+    category_id TEXT NOT NULL REFERENCES categories(id),
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (activity_id, category_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_activity_categories_activity ON activity_categories (activity_id, sort_order)`,
+  `CREATE INDEX IF NOT EXISTS idx_activity_categories_category ON activity_categories (category_id)`,
+  `INSERT OR IGNORE INTO activity_categories (activity_id, category_id, sort_order)
+   SELECT id, category_id, 0 FROM activities`,
+];
+
+export const SCHEMA_V3: readonly string[] = [
+  `UPDATE categories SET parent_id = NULL`,
+];
+
+export const MIGRATIONS: readonly { version: number; statements: readonly string[] }[] = [
+  { version: 1, statements: SCHEMA_V1 },
+  { version: 2, statements: SCHEMA_V2 },
+  { version: 3, statements: SCHEMA_V3 },
 ];

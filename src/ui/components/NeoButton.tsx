@@ -8,6 +8,10 @@ type Variant = 'green' | 'pink' | 'yellow' | 'white';
 interface NeoButtonProps {
   label: string;
   onPress?: () => void;
+  onPressIn?: () => void;
+  onPressOut?: () => void;
+  onLongPress?: () => void;
+  delayLongPress?: number;
   variant?: Variant;
   disabled?: boolean;
   compact?: boolean;
@@ -27,6 +31,10 @@ const background: Record<Variant, string> = {
 export function NeoButton({
   label,
   onPress,
+  onPressIn,
+  onPressOut,
+  onLongPress,
+  delayLongPress,
   variant = 'yellow',
   disabled = false,
   compact = false,
@@ -44,6 +52,10 @@ export function NeoButton({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
+      onLongPress={onLongPress}
+      delayLongPress={delayLongPress}
       style={({ pressed }) => [
         {
           minHeight: compact ? 48 : 56,

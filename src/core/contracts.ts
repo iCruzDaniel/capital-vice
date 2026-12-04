@@ -31,7 +31,10 @@ export interface LotView extends CreditLot {
 }
 
 export interface ActivityView extends Activity {
+  /** Human-readable list, e.g. "Física · Mental". */
   categoryName: string;
+  categoryNames: string[];
+  categoryColor: string;
   baseCents: Cents;
   streakDays: number;
   registrationsToday: number;
@@ -41,12 +44,21 @@ export interface ActivityView extends Activity {
 export interface TransactionView extends Transaction {
   activityName: string;
   categoryName: string;
+  categoryNames: string[];
   activityKind: ActivityKind | null;
   isEditable: boolean;
 }
 
+export type DatabaseState = 'fresh' | 'upgraded' | 'current' | 'newer';
+
+export interface DatabaseStatus {
+  state: DatabaseState;
+  fromVersion: number;
+  toVersion: number;
+}
+
 export interface NewActivityInput {
-  categoryId: Id;
+  categoryIds: Id[];
   kind: ActivityKind;
   name: string;
   weight: Weight;
@@ -58,7 +70,7 @@ export interface NewActivityInput {
 
 export interface ActivityPatch {
   name?: string;
-  categoryId?: Id;
+  categoryIds?: Id[];
   unit?: Unit;
   refAmount?: number;
   dailyFullCount?: number;
@@ -66,7 +78,6 @@ export interface ActivityPatch {
 }
 
 export interface NewCategoryInput {
-  parentId: Id | null;
   name: string;
   color: string;
   sortOrder?: number;
@@ -106,7 +117,7 @@ export interface DashboardData {
 }
 
 export interface EconomyService {
-  initialize(): Promise<void>;
+  initialize(): Promise<DatabaseStatus>;
   getDashboard(at?: Millis): Promise<DashboardData>;
   getSummary(at?: Millis): Promise<BalanceSummary>;
   getLots(at?: Millis): Promise<LotView[]>;
@@ -114,7 +125,6 @@ export interface EconomyService {
   listCategories(includeArchived?: boolean): Promise<Category[]>;
   createCategory(input: NewCategoryInput): Promise<Category>;
   updateCategory(id: Id, patch: CategoryPatch): Promise<Category>;
-  moveCategory(id: Id, newParentId: Id | null): Promise<Category>;
   archiveCategory(id: Id, archived?: boolean): Promise<void>;
   listActivities(includeArchived?: boolean): Promise<ActivityView[]>;
   createActivity(input: NewActivityInput): Promise<Activity>;

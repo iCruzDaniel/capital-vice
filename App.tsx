@@ -6,6 +6,7 @@ import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
 import { Inter_500Medium, Inter_700Bold } from '@expo-google-fonts/inter';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppProvider } from './src/app/providers';
+import { ToastHost, ToastProvider } from './src/ui/components/Toast';
 import { AppNavigator } from './src/ui/navigation/AppNavigator';
 import { HabitFormProvider } from './src/ui/navigation/HabitFormHost';
 
@@ -22,12 +23,15 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <AppProvider>
-        <HabitFormProvider>
-          <StatusBar style="dark" />
-          <AppNavigator />
-        </HabitFormProvider>
-      </AppProvider>
+      <ToastProvider>
+        <AppProvider>
+          <HabitFormProvider>
+            <StatusBar style="dark" />
+            <AppNavigator />
+          </HabitFormProvider>
+        </AppProvider>
+        <ToastHost />
+      </ToastProvider>
     </SafeAreaProvider>
   );
 }

@@ -12,16 +12,16 @@ import { seedConfig } from '../repositories/configRepo';
 const DAY_MS = 86_400_000;
 
 const CATEGORIES: Category[] = [
-  { id: 'cat-fisica', parentId: null, name: 'Física', color: '#3DDC97', sortOrder: 1, archived: false },
-  { id: 'cat-mental', parentId: null, name: 'Mental', color: '#FFC83D', sortOrder: 2, archived: false },
-  { id: 'cat-cardio', parentId: 'cat-fisica', name: 'Cardio', color: '#3DDC97', sortOrder: 3, archived: false },
-  { id: 'cat-ocio', parentId: null, name: 'Ocio', color: '#FF5C8A', sortOrder: 4, archived: false },
+  { id: 'cat-fisica', name: 'Física', color: '#3DDC97', sortOrder: 1, archived: false },
+  { id: 'cat-mental', name: 'Mental', color: '#FFC83D', sortOrder: 2, archived: false },
+  { id: 'cat-cardio', name: 'Cardio', color: '#3DDC97', sortOrder: 3, archived: false },
+  { id: 'cat-ocio', name: 'Ocio', color: '#FF5C8A', sortOrder: 4, archived: false },
 ];
 
 const ACTIVITIES: Activity[] = [
   {
     id: 'act-correr',
-    categoryId: 'cat-cardio',
+    categoryIds: ['cat-cardio'],
     kind: 'EARN',
     name: 'Correr',
     weight: 4,
@@ -34,7 +34,7 @@ const ACTIVITIES: Activity[] = [
   },
   {
     id: 'act-leer',
-    categoryId: 'cat-mental',
+    categoryIds: ['cat-mental'],
     kind: 'EARN',
     name: 'Leer',
     weight: 3,
@@ -47,7 +47,7 @@ const ACTIVITIES: Activity[] = [
   },
   {
     id: 'act-meditar',
-    categoryId: 'cat-mental',
+    categoryIds: ['cat-mental'],
     kind: 'EARN',
     name: 'Meditar',
     weight: 2,
@@ -60,7 +60,7 @@ const ACTIVITIES: Activity[] = [
   },
   {
     id: 'act-videojuegos',
-    categoryId: 'cat-ocio',
+    categoryIds: ['cat-ocio'],
     kind: 'SPEND',
     name: 'Videojuegos',
     weight: 3,
@@ -105,22 +105,33 @@ function demoTransaction(
   };
 }
 
-/**
- * First-launch demo data. It only runs when the database has no categories, so a
- * real user's ledger is never touched.
- */
-export async function seedDemoData(db: SQLiteDatabase): Promise<void> {
+export async function seedBaseData(db: SQLiteDatabase): Promise<void> {
   await seedConfig(db);
+  await db.runAsync('INSERT OR IGNORE INTO debt (id, amount) VALUES (1, 0)');
 
   const existing = await countCategories(db);
   if (existing > 0) return;
-
-  const now = Date.now();
 
   await db.withTransactionAsync(async () => {
     for (const category of CATEGORIES) {
       await insertCategory(db, category);
     }
+  });
+}
+
+/**
+ * Development-only fixture. The app never calls it on startup; the dev menu
+ * clears the ledger and calls it explicitly so tests start from known values.
+ */
+export async function seedDemoData(db: SQLiteDatabase): Promise<void> {
+  await seedBaseData(db);
+
+  const existing = await db.getFirstAsync<{ total: number }>('SELECT COUNT(*) AS total FROM activities');
+  if ((existing?.total ?? 0) > 0) return;
+
+  const now = Date.now();
+
+  await db.withTransactionAsync(async () => {
     for (const activity of ACTIVITIES) {
       await insertActivity(db, activity);
     }
