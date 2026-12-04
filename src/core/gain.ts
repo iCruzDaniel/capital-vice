@@ -6,7 +6,16 @@ import type { EarnInput, EarnResult } from './types';
  * Every factor is stored in the snapshot so historical rows never change.
  */
 export function calculateGain(input: EarnInput): EarnResult {
-  const { weight, qty, refAmount, streakDays, sameDayRegistration, debtAmount, config } = input;
+  const {
+    weight,
+    qty,
+    refAmount,
+    dailyFullCount,
+    streakDays,
+    sameDayRegistration,
+    debtAmount,
+    config,
+  } = input;
 
   const base = config.base_por_peso[weight];
   const safeRef = refAmount > 0 ? refAmount : 1;
@@ -17,10 +26,11 @@ export function calculateGain(input: EarnInput): EarnResult {
     Math.min(Math.max(streakDays, 0) * config.racha_incremento_por_dia, config.racha_factor_max_extra);
 
   const tope = config.tope_diario_habito;
+  const fullCount = Math.max(1, Math.floor(dailyFullCount));
   const fTopeDiario =
-    sameDayRegistration <= tope.registros_completos
+    sameDayRegistration <= fullCount
       ? 1
-      : sameDayRegistration === tope.registros_completos + 1
+      : sameDayRegistration === fullCount + 1
         ? tope.factor_tercero
         : tope.factor_cuarto_en_adelante;
 

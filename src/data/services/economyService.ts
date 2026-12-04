@@ -256,6 +256,7 @@ export function createEconomyService(db: SQLiteDatabase): EconomyService {
       weight: activity.weight,
       qty: input.qty,
       refAmount: activity.refAmount,
+      dailyFullCount: activity.dailyFullCount,
       streakDays: streak,
       sameDayRegistration: registrations + 1,
       debtAmount: debtBefore,
