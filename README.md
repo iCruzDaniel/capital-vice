@@ -10,11 +10,11 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/estado-0.0.1-FFC83D" alt="Versión 0.0.1" />
+  <img src="https://img.shields.io/badge/estado-1.0.0-FFC83D" alt="Versión 1.0.0" />
   <img src="https://img.shields.io/badge/Expo%20SDK-58-000020" alt="Expo SDK 58" />
   <img src="https://img.shields.io/badge/React%20Native-0.88-61DAFB" alt="React Native 0.88" />
   <img src="https://img.shields.io/badge/TypeScript-5.9-3178C6" alt="TypeScript 5.9" />
-  <img src="https://img.shields.io/badge/pruebas-71%20en%20verde-3DDC97" alt="71 pruebas" />
+  <img src="https://img.shields.io/badge/pruebas-62%20en%20verde-3DDC97" alt="62 pruebas" />
   <img src="https://img.shields.io/badge/licencia-todos%20los%20derechos%20reservados-lightgrey" alt="Todos los derechos reservados" />
 </p>
 
@@ -27,6 +27,9 @@ Hacer seguimiento de hábitos suele quedarse en una lista de checks: rachas que 
 ## Qué hace
 
 - Registras lo que haces: un hábito beneficioso suma créditos, un vicio los gasta; el día lógico corta a las 04:00, así la madrugada cuenta al día anterior.
+- Un hábito puede vivir en varias categorías; la primera es la principal para la Bóveda y el filtro de Registrar acepta cualquiera de ellas.
+- Las categorías son planas y se crean desde el formulario de hábito con nombre y color; el botón **+ Nueva** queda fijo a la derecha aunque los chips no quepan en pantalla.
+- Cada acción confirma con un toast temporal; los campos del formulario tienen ayuda contextual (i) y la cantidad en Registrar se puede escribir o ajustar manteniendo **+ / −**. La edición del hábito vive en el menú de tres puntos de su detalle.
 - Cada hábito pesa del 1 al 5 y su racha sube al registrarlo y cae a cero al saltarlo.
 - El saldo se comporta como una cuenta: la Bóveda gasta primero los créditos más viejos (FIFO) y te muestra cuánto valen los que siguen sin usar.
 - Si un gasto supera el saldo, queda como deuda y tus próximas ganancias la amortizan solas.
@@ -48,7 +51,7 @@ Hacer seguimiento de hábitos suele quedarse en una lista de checks: rachas que 
 | App | Expo SDK 58 · React Native 0.88 | Se prueba en Expo Go sin compilar y un solo código sirve Android e iOS. |
 | Lenguaje | TypeScript 5.9 | El contrato del servicio y las vistas van tipados: si un saldo cambia de forma, falla en compilación. |
 | Datos | expo-sqlite 58 | Todo vive en el teléfono: sin servidor, sin cuenta y sin conexión. |
-| Reglas | Núcleo puro + Jest 30 | 71 pruebas corren en Node sin emulador; los créditos se calculan fuera de la UI. |
+| Reglas | Núcleo puro + Jest 30 | 62 pruebas corren en Node sin emulador; los créditos se calculan fuera de la UI. |
 | Entrega | GitHub Actions | Compila y firma el APK en cada tag, sin Android SDK en la máquina. |
 
 ## Arquitectura
@@ -60,7 +63,7 @@ flowchart LR
   Service --> Repos["Repositorios SQLite"]
   Repos --> DB[("expo-sqlite")]
   Service --> Core["Núcleo puro: créditos, FIFO, deudas, rachas"]
-  Core --> Tests["71 pruebas Jest"]
+  Core --> Tests["62 pruebas Jest"]
 ```
 
 La UI nunca calcula reglas: pide al servicio y pinta lo que recibe. Toda la economía de créditos pasa por funciones puras tipadas, así las pruebas no necesitan dispositivo y las vistas no pueden inventar saldos.
@@ -75,7 +78,15 @@ npx expo start --lan
 # escanea el QR con Expo Go (Android o iOS)
 ```
 
-Para el APK: Actions → **Android APK** → *Run workflow* (o push del tag `v0.0.1`). El artefacto queda como `vicio-capital-0.0.1.apk` y se instala por «orígenes desconocidos». Verificación local: `npm run typecheck` y `npm test`.
+Para el APK: Actions → **Android APK** → *Run workflow* (o push del tag `v1.0.0`). El artefacto queda como `vicio-capital-1.0.0.apk` y se instala por «orígenes desconocidos». Verificación local: `npm run typecheck` y `npm test`.
+
+## Datos y desarrollo
+
+El primer arranque deja la app lista para usar: configuración, deuda en cero y las categorías base. **No** crea hábitos, movimientos, lotes ni deuda de ejemplo.
+
+En desarrollo (`__DEV__`) el botón **DB** de Inicio abre herramientas para llenar la base con datos demo, vaciar el ledger, restablecer la base o revisar cuántas filas hay. Esas acciones no existen en el APK de release.
+
+Las actualizaciones de esquema son versionadas: v1 crea las tablas, v2 añade las categorías múltiples por hábito copiando la categoría anterior y v3 aplana cualquier categoría anidada para dejar un único nivel. Si el teléfono tiene una base más nueva que la app, Inicio avisa y no se escribe nada hasta actualizar la app.
 
 ## Decisiones técnicas
 
@@ -87,8 +98,8 @@ Para el APK: Actions → **Android APK** → *Run workflow* (o push del tag `v0.
 
 ## Estado
 
-- **Funciona hoy:** registro de hábitos y vicios, rachas, saldo con Bóveda FIFO, deudas, Salud con gráfica de tendencia, recordatorios mensuales y build de APK en Actions para la 0.0.1.
-- **Siguiente:** captura real en el README, firma de release propia y la gestión de categorías que quedó fuera del alcance.
+- **Funciona hoy:** registro de hábitos y vicios, rachas, saldo con Bóveda FIFO, deudas, Salud con gráfica de tendencia, recordatorios mensuales y build de APK en Actions para la 1.0.0.
+- **Siguiente:** captura real en el README, firma de release propia y gestión avanzada de categorías (renombrar, recolorear o archivar).
 
 ## Contacto
 
