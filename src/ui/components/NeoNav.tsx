@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HomeIcon, PlusCircleIcon, VaultIcon } from './icons';
 import { COLORS, FONTS, NAV_BOTTOM, NAV_HEIGHT, RADII, SHADOW, TYPE } from '../theme/tokens';
@@ -25,6 +26,7 @@ function TabIcon({ icon, color }: { icon: 'home' | 'plus' | 'vault'; color: stri
  * shared yellow pill to the next icon instead of re-mounting the bar.
  */
 export function NeoNav({ state, descriptors, navigation }: BottomTabBarProps) {
+  const insets = useSafeAreaInsets();
   const [trackWidth, setTrackWidth] = useState(0);
   const activeName = state.routes[state.index]?.name ?? TABS[0];
   const activeVisual = Math.max(0, TABS.indexOf(activeName as (typeof TABS)[number]));
@@ -44,7 +46,10 @@ export function NeoNav({ state, descriptors, navigation }: BottomTabBarProps) {
   const translateX = Animated.multiply(position, slot);
 
   return (
-    <View style={styles.wrapper} pointerEvents="box-none">
+    <View
+      style={[styles.wrapper, { bottom: NAV_BOTTOM + insets.bottom }]}
+      pointerEvents="box-none"
+    >
       <View style={styles.bar}>
         <View
           style={styles.track}
