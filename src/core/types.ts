@@ -22,7 +22,6 @@ export type Unit = 'MIN' | 'REPS' | 'COUNT' | 'CUSTOM';
 
 export interface Category {
   id: Id;
-  parentId: Id | null;
   name: string;
   color: string;
   sortOrder: number;
@@ -31,7 +30,7 @@ export interface Category {
 
 export interface Activity {
   id: Id;
-  categoryId: Id;
+  categoryIds: Id[];
   kind: ActivityKind;
   name: string;
   weight: Weight;
@@ -243,7 +242,6 @@ export type EconomyErrorCode =
   | 'WEIGHT_COOLDOWN'
   | 'ACTIVITY_NOT_FOUND'
   | 'INVALID_WEIGHT'
-  | 'CATEGORY_CYCLE'
   | 'INSUFFICIENT_BALANCE'
   | 'UNKNOWN';
 

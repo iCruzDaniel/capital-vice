@@ -12,7 +12,6 @@ export * from './streak';
 export * from './cap';
 export * from './edit';
 export * from './weight';
-export * from './tree';
 export * from './calibration';
 export * from './flow';
 export * from './snapshot';

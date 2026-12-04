@@ -1,6 +1,8 @@
 import { openDatabaseAsync, type SQLiteDatabase, type SQLiteBindParams } from 'expo-sqlite';
 
-import { SCHEMA_V1, SCHEMA_VERSION } from './schema';
+import type { DatabaseStatus } from '@core/contracts';
+
+import { MIGRATIONS, SCHEMA_VERSION } from './schema';
 
 export const DATABASE_NAME = 'vicio-capital.db';
 
@@ -15,16 +17,29 @@ async function currentVersion(db: SQLiteDatabase): Promise<number> {
   return row?.user_version ?? 0;
 }
 
-export async function migrate(db: SQLiteDatabase): Promise<void> {
-  const version = await currentVersion(db);
-  if (version >= SCHEMA_VERSION) return;
+export async function migrate(db: SQLiteDatabase): Promise<DatabaseStatus> {
+  const fromVersion = await currentVersion(db);
+  if (fromVersion > SCHEMA_VERSION) {
+    return { state: 'newer', fromVersion, toVersion: fromVersion };
+  }
 
-  await db.withTransactionAsync(async () => {
-    for (const statement of SCHEMA_V1) {
-      await db.execAsync(statement);
-    }
-    await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
-  });
+  for (const migration of MIGRATIONS) {
+    if (migration.version <= fromVersion) continue;
+    await db.withTransactionAsync(async () => {
+      for (const statement of migration.statements) {
+        await db.execAsync(statement);
+      }
+      await db.execAsync(`PRAGMA user_version = ${migration.version}`);
+    });
+  }
+
+  if (fromVersion === 0) {
+    return { state: 'fresh', fromVersion, toVersion: SCHEMA_VERSION };
+  }
+  if (fromVersion < SCHEMA_VERSION) {
+    return { state: 'upgraded', fromVersion, toVersion: SCHEMA_VERSION };
+  }
+  return { state: 'current', fromVersion, toVersion: SCHEMA_VERSION };
 }
 
 export async function run(

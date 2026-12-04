@@ -1,9 +1,17 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Animated,
+  Easing,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useRoute, type RouteProp } from '@react-navigation/native';
 
 import type { ActivityView } from '@core/contracts';
-import type { Category } from '@core/types';
 
 import { CategoryFilter } from '../components/CategoryFilter';
 import { HoldToConfirm } from '../components/HoldToConfirm';
@@ -13,11 +21,13 @@ import { NeoCard } from '../components/NeoCard';
 import { NeoChip } from '../components/NeoChip';
 import { Screen } from '../components/Screen';
 import { ScreenHeader } from '../components/ScreenHeader';
+import { useToast } from '../components/Toast';
 import { formatCents, UNIT_LABEL } from '../format/formatCents';
 import { useEconomy } from '../hooks/economy';
 import { useHabitForm } from '../navigation/HabitFormHost';
 import type { RootTabParamList } from '../navigation/AppNavigator';
-import { COLORS, FONTS, TYPE } from '../theme/tokens';
+import { COLORS, FONTS, RADII, TYPE } from '../theme/tokens';
+import { neoSurface } from '../theme/neo';
 
 type Mode = 'EARN' | 'SPEND';
 
@@ -25,21 +35,6 @@ const MODE_OPTIONS = [
   { value: 'EARN' as Mode, label: 'Ganar', hint: 'suma créditos', color: COLORS.green },
   { value: 'SPEND' as Mode, label: 'Gastar', hint: 'los resta', color: COLORS.pink },
 ];
-
-function collectDescendants(categories: Category[], rootId: string): Set<string> {
-  const ids = new Set<string>([rootId]);
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const category of categories) {
-      if (category.parentId && ids.has(category.parentId) && !ids.has(category.id)) {
-        ids.add(category.id);
-        changed = true;
-      }
-    }
-  }
-  return ids;
-}
 
 function ActivityCard({
   activity,
@@ -182,24 +177,74 @@ function CollapsibleDetail({
 function HabitDetail({ activity, onClose }: { activity: ActivityView; onClose: () => void }) {
   const eco = useEconomy();
   const { openHabitForm } = useHabitForm();
+  const { showToast } = useToast();
   const [qty, setQty] = useState(String(activity.refAmount));
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const repeatTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressed = useRef(false);
 
   const qtyValue = Number(qty.replace(',', '.'));
   const canConfirm = Number.isFinite(qtyValue) && qtyValue > 0 && !busy;
   const unit = activity.unit;
 
+  const stopRepeat = useCallback(() => {
+    if (!repeatTimer.current) return;
+    clearTimeout(repeatTimer.current);
+    repeatTimer.current = null;
+  }, []);
+
+  useEffect(() => stopRepeat, [stopRepeat]);
+  useEffect(() => {
+    if (busy) stopRepeat();
+  }, [busy, stopRepeat]);
+
+  const stepQty = useCallback((delta: number) => {
+    setQty((current) => {
+      const parsed = Number(current.replace(',', '.'));
+      const base = Number.isFinite(parsed) ? parsed : 0;
+      return String(Number(Math.max(1, base + delta).toFixed(2)));
+    });
+  }, []);
+
+  const startRepeat = useCallback(
+    (delta: number) => {
+      stopRepeat();
+      stepQty(delta);
+      let delay = 220;
+      const tick = () => {
+        stepQty(delta);
+        delay = Math.max(55, Math.round(delay * 0.78));
+        repeatTimer.current = setTimeout(tick, delay);
+      };
+      repeatTimer.current = setTimeout(tick, delay);
+    },
+    [stepQty, stopRepeat],
+  );
+
   const confirm = async () => {
     if (!canConfirm) return;
     setBusy(true);
-    setError(null);
     try {
       const action = activity.kind === 'EARN' ? eco.registerGain : eco.registerSpend;
-      await action(activity.id, qtyValue);
+      const result = await action(activity.id, qtyValue);
+      const amount = formatCents(Math.abs(result.tx.amount));
+      const debtPaid = Math.max(0, result.debtBefore - result.debtAfter);
       setQty(String(activity.refAmount));
+      showToast({
+        message:
+          activity.kind === 'EARN'
+            ? debtPaid > 0
+              ? `Listo: ${amount} por «${activity.name}»; ${formatCents(debtPaid)} se abonaron a tu deuda.`
+              : `Listo: +${amount} a tu saldo por «${activity.name}».`
+            : `Listo: ${amount} gastados en «${activity.name}».`,
+        tone: 'success',
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo registrar.');
+      showToast({
+        message: err instanceof Error ? err.message : 'No se pudo registrar.',
+        tone: 'error',
+      });
     } finally {
       setBusy(false);
     }
@@ -213,7 +258,27 @@ function HabitDetail({ activity, onClose }: { activity: ActivityView; onClose: (
         </Text>
         <View style={styles.qtyChips}>
           <NeoChip label={`Peso ${activity.weight} / 5`} size={11} />
-          <NeoChip label="Cerrar" onPress={onClose} size={11} />
+          <NeoChip
+            label="Cerrar"
+            onPress={() => {
+              setMenuOpen(false);
+              onClose();
+            }}
+            size={11}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Más opciones del hábito"
+            accessibilityHint="Abre la opción para editar el hábito"
+            accessibilityState={{ expanded: menuOpen }}
+            hitSlop={6}
+            onPress={() => setMenuOpen(true)}
+            style={({ pressed }) => [styles.moreButton, pressed && styles.moreButtonPressed]}
+          >
+            <View style={styles.moreDot} />
+            <View style={styles.moreDot} />
+            <View style={styles.moreDot} />
+          </Pressable>
         </View>
       </View>
       <Text style={styles.preview}>
@@ -224,33 +289,83 @@ function HabitDetail({ activity, onClose }: { activity: ActivityView; onClose: (
         <NeoButton
           label="−"
           variant="white"
-          onPress={() => setQty(String(Math.max(1, Math.round(qtyValue || 1) - 1)))}
+          disabled={busy}
+          onPressIn={() => {
+            longPressed.current = false;
+          }}
+          onLongPress={() => {
+            longPressed.current = true;
+            startRepeat(-1);
+          }}
+          onPressOut={stopRepeat}
+          onPress={() => {
+            if (!longPressed.current) stepQty(-1);
+          }}
+          delayLongPress={320}
+          accessibilityHint="Mantén presionado para bajar más rápido"
           style={styles.stepButton}
         />
-        <Text style={styles.qtyValue}>{qty}</Text>
+        <TextInput
+          value={qty}
+          onChangeText={(text) => setQty(text.replace(/[^0-9.,]/g, ''))}
+          keyboardType="decimal-pad"
+          maxLength={6}
+          editable={!busy}
+          selectTextOnFocus
+          accessibilityLabel={`Cantidad de ${activity.name} a registrar`}
+          style={styles.qtyInput}
+        />
         <NeoButton
           label="+"
           variant="white"
-          onPress={() => setQty(String(Math.round((qtyValue || 0) + 1)))}
+          disabled={busy}
+          onPressIn={() => {
+            longPressed.current = false;
+          }}
+          onLongPress={() => {
+            longPressed.current = true;
+            startRepeat(1);
+          }}
+          onPressOut={stopRepeat}
+          onPress={() => {
+            if (!longPressed.current) stepQty(1);
+          }}
+          delayLongPress={320}
+          accessibilityHint="Mantén presionado para subir más rápido"
           style={styles.stepButton}
         />
       </View>
       <Text style={styles.preview}>
         El peso se ajusta una vez al mes; te avisaremos con un recordatorio.
       </Text>
-      <NeoButton
-        label="Editar hábito"
-        variant="white"
-        compact
-        onPress={() => openHabitForm({ mode: 'editAll', activityId: activity.id })}
-      />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
       <HoldToConfirm
         label={`Registrar ${qty} ${UNIT_LABEL[unit]}`}
         tone={activity.kind === 'SPEND' ? 'pink' : 'green'}
         disabled={!canConfirm}
         onComplete={confirm}
       />
+      {menuOpen ? (
+        <>
+          <Pressable
+            accessible={false}
+            style={styles.menuBackdrop}
+            onPress={() => setMenuOpen(false)}
+          />
+          <View style={styles.moreMenu}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Editar hábito"
+              onPress={() => {
+                setMenuOpen(false);
+                openHabitForm({ mode: 'editAll', activityId: activity.id });
+              }}
+              style={({ pressed }) => [styles.moreMenuItem, pressed && styles.moreMenuItemPressed]}
+            >
+              <Text style={styles.moreMenuText}>Editar hábito</Text>
+            </Pressable>
+          </View>
+        </>
+      ) : null}
     </NeoCard>
   );
 }
@@ -272,13 +387,10 @@ export function RegisterScreen() {
   const categories = eco.dashboard?.categories ?? [];
   const activities = eco.dashboard?.activities ?? [];
 
-  const scope = useMemo(
-    () => (categoryId ? collectDescendants(categories, categoryId) : null),
-    [categories, categoryId],
-  );
-
   const visible = activities.filter(
-    (activity) => activity.kind === mode && (!scope || scope.has(activity.categoryId)),
+    (activity) =>
+      activity.kind === mode &&
+      (!categoryId || activity.categoryIds.includes(categoryId)),
   );
 
   const changeMode = (next: Mode) => {
@@ -351,9 +463,7 @@ export function RegisterScreen() {
       <CategoryFilter
         items={[
           { key: 'all', label: 'Todos' },
-          ...categories
-            .filter((category) => category.parentId === null)
-            .map((category) => ({ key: category.id, label: category.name })),
+          ...categories.map((category) => ({ key: category.id, label: category.name })),
         ]}
         value={categoryId ?? 'all'}
         onChange={(key) => {
@@ -418,17 +528,51 @@ const styles = StyleSheet.create({
   qtyCard: { gap: 10 },
   qtyHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   qtyChips: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  moreButton: {
+    width: 30,
+    height: 30,
+    borderWidth: 2,
+    borderColor: COLORS.ink,
+    borderRadius: RADII.chip,
+    backgroundColor: COLORS.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  moreButtonPressed: { opacity: 0.65 },
+  moreDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: COLORS.ink },
+  menuBackdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 1 },
+  moreMenu: {
+    ...neoSurface,
+    position: 'absolute',
+    top: 38,
+    right: 0,
+    zIndex: 2,
+    elevation: 8,
+    minWidth: 164,
+    padding: 4,
+  },
+  moreMenuItem: { paddingHorizontal: 12, paddingVertical: 11, borderRadius: RADII.input },
+  moreMenuItemPressed: { backgroundColor: COLORS.bg },
+  moreMenuText: { fontFamily: FONTS.bodyBold, fontSize: 14, color: COLORS.ink },
   qtyLabel: { flex: 1, fontFamily: FONTS.bodyBold, fontSize: 15, color: COLORS.ink },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   stepButton: { width: 56 },
-  qtyValue: {
+  qtyInput: {
     flex: 1,
+    height: 56,
+    borderWidth: 3,
+    borderColor: COLORS.ink,
+    borderRadius: RADII.input,
+    backgroundColor: COLORS.white,
     textAlign: 'center',
+    textAlignVertical: 'center',
     fontFamily: FONTS.heading,
-    fontSize: 30,
+    fontSize: 28,
     color: COLORS.ink,
+    paddingHorizontal: 8,
+    paddingVertical: 0,
   },
   preview: { fontFamily: FONTS.body, fontSize: 12, lineHeight: 17, color: COLORS.ink, opacity: 0.75 },
   reminder: { fontFamily: FONTS.body, fontSize: 11, lineHeight: 16, color: COLORS.ink, opacity: 0.6 },
-  error: { fontFamily: FONTS.bodyBold, fontSize: 12, color: COLORS.danger },
 });

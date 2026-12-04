@@ -2,7 +2,6 @@ import {
   addDaysToLogicalDay,
   applyGainToDebt,
   buildFlowSeries,
-  assertNoCategoryCycle,
   calculateCalibration,
   calculateGain,
   calculateSpendCost,
@@ -28,6 +27,7 @@ import type {
   ActivityView,
   CategoryPatch,
   DashboardData,
+  DatabaseStatus,
   EconomyService,
   LotView,
   NewActivityInput,
@@ -57,9 +57,15 @@ import type {
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { migrate } from '../db/database';
-import { seedDemoData } from '../db/seed';
+import { seedBaseData } from '../db/seed';
 import { newId } from '../id';
-import { toActivity, toCreditLot, toTransaction, toTransactionView, toWeightHistory } from '../mappers';
+import {
+  toActivityView,
+  toCreditLot,
+  toTransaction,
+  toTransactionView,
+  toWeightHistory,
+} from '../mappers';
 import {
   countEarnForDay,
   findActivity,
@@ -76,9 +82,8 @@ import {
   insertCategory,
   listCategories,
   nextCategorySortOrder,
-  setCategoryTreeArchived,
+  setCategoryArchived,
   updateCategoryFields,
-  updateCategoryParent,
 } from '../repositories/categoryRepo';
 import { loadConfig } from '../repositories/configRepo';
 import { ensureDayReference, getDayReference } from '../repositories/dayReferenceRepo';
@@ -167,8 +172,7 @@ export function createEconomyService(db: SQLiteDatabase): EconomyService {
     for (const row of rows) {
       const isEarn = row.kind === 'EARN';
       views.push({
-        ...toActivity(row),
-        categoryName: row.category_name,
+        ...toActivityView(row),
         baseCents: cfg.base_por_peso[row.weight as Weight],
         streakDays: isEarn ? await streakOf(row.id, day, cfg) : 0,
         registrationsToday: isEarn
@@ -217,6 +221,19 @@ export function createEconomyService(db: SQLiteDatabase): EconomyService {
     }
 
     return calculateCalibration({ dailyEarned, dailySpentModerate: dailySpent, config: cfg });
+  }
+
+  async function validateCategoryIds(categoryIds: readonly Id[]): Promise<Id[]> {
+    const unique = [...new Set(categoryIds)];
+    if (unique.length === 0) {
+      throw new EconomyError('UNKNOWN', 'Elige al menos una categoría.');
+    }
+    for (const categoryId of unique) {
+      const category = await findCategory(db, categoryId);
+      if (!category) throw new EconomyError('UNKNOWN', 'Esa categoría no existe.');
+      if (category.archived) throw new EconomyError('UNKNOWN', 'Esa categoría está archivada.');
+    }
+    return unique;
   }
 
   async function persistGain(
@@ -288,7 +305,7 @@ export function createEconomyService(db: SQLiteDatabase): EconomyService {
     if (debtResult.lotAmount > 0) {
       await insertLot(db, {
         id: newId('lot'),
-        categoryId: activity.categoryId,
+        categoryId: activity.categoryIds[0],
         earnedAt: at,
         initialAmount: debtResult.lotAmount,
         remainingAmount: debtResult.lotAmount,
@@ -476,9 +493,11 @@ export function createEconomyService(db: SQLiteDatabase): EconomyService {
   }
 
   return {
-    async initialize(): Promise<void> {
-      await migrate(db);
-      await seedDemoData(db);
+    async initialize(): Promise<DatabaseStatus> {
+      const status = await migrate(db);
+      if (status.state === 'newer') return status;
+      await seedBaseData(db);
+      return status;
     },
 
     async getSummary(at: Millis = Date.now()): Promise<BalanceSummary> {
@@ -541,15 +560,9 @@ export function createEconomyService(db: SQLiteDatabase): EconomyService {
       if (name.length === 0) throw new EconomyError('UNKNOWN', 'Ponle un nombre a la categoría.');
       const color = input.color.trim();
       if (color.length === 0) throw new EconomyError('UNKNOWN', 'Elige un color para la categoría.');
-      if (input.parentId !== null) {
-        const parent = await findCategory(db, input.parentId);
-        if (!parent) throw new EconomyError('UNKNOWN', 'Esa categoría padre no existe.');
-        if (parent.archived) throw new EconomyError('UNKNOWN', 'Esa categoría padre está archivada.');
-      }
 
       const category: Category = {
         id: newId('cat'),
-        parentId: input.parentId,
         name,
         color,
         sortOrder: input.sortOrder ?? (await nextCategorySortOrder(db)),
@@ -580,26 +593,11 @@ export function createEconomyService(db: SQLiteDatabase): EconomyService {
       return updated;
     },
 
-    async moveCategory(id: Id, newParentId: Id | null): Promise<Category> {
-      const current = await findCategory(db, id);
-      if (!current) throw new EconomyError('UNKNOWN', 'Esa categoría no existe.');
-      if (newParentId !== null) {
-        const parent = await findCategory(db, newParentId);
-        if (!parent) throw new EconomyError('UNKNOWN', 'Esa categoría padre no existe.');
-        if (parent.archived) throw new EconomyError('UNKNOWN', 'Esa categoría padre está archivada.');
-      }
-      assertNoCategoryCycle(await listCategories(db, true), id, newParentId);
-      await updateCategoryParent(db, id, newParentId);
-      const updated = await findCategory(db, id);
-      if (!updated) throw new EconomyError('UNKNOWN', 'Esa categoría no existe.');
-      return updated;
-    },
-
     async archiveCategory(id: Id, archived = true): Promise<void> {
       const category = await findCategory(db, id);
       if (!category) throw new EconomyError('UNKNOWN', 'Esa categoría no existe.');
       await db.withTransactionAsync(async () => {
-        await setCategoryTreeArchived(db, id, archived);
+        await setCategoryArchived(db, id, archived);
       });
     },
 
@@ -614,16 +612,14 @@ export function createEconomyService(db: SQLiteDatabase): EconomyService {
 
     async createActivity(input: NewActivityInput): Promise<Activity> {
       const cfg = await loadConfig(db);
-      const category = await findCategory(db, input.categoryId);
-      if (!category) throw new EconomyError('UNKNOWN', 'Esa categoría no existe.');
-      if (category.archived) throw new EconomyError('UNKNOWN', 'Esa categoría está archivada.');
+      const categoryIds = await validateCategoryIds(input.categoryIds);
       const name = input.name.trim();
       if (name.length === 0) throw new EconomyError('UNKNOWN', 'Ponle un nombre al hábito.');
       if (input.refAmount <= 0) throw new EconomyError('UNKNOWN', 'La referencia debe ser mayor que cero.');
 
       const activity: Activity = {
         id: newId('act'),
-        categoryId: input.categoryId,
+        categoryIds,
         kind: input.kind,
         name,
         weight: asWeight(input.weight),
@@ -634,7 +630,9 @@ export function createEconomyService(db: SQLiteDatabase): EconomyService {
         archived: false,
         weightUpdatedAt: null,
       };
-      await insertActivity(db, activity);
+      await db.withTransactionAsync(async () => {
+        await insertActivity(db, activity);
+      });
       return activity;
     },
 
@@ -645,11 +643,9 @@ export function createEconomyService(db: SQLiteDatabase): EconomyService {
       if (name !== undefined && name.length === 0) {
         throw new EconomyError('UNKNOWN', 'Ponle un nombre al hábito.');
       }
-      if (patch.categoryId !== undefined) {
-        const category = await findCategory(db, patch.categoryId);
-        if (!category) throw new EconomyError('UNKNOWN', 'Esa categoría no existe.');
-        if (category.archived) throw new EconomyError('UNKNOWN', 'Esa categoría está archivada.');
-      }
+      const categoryIds = patch.categoryIds
+        ? await validateCategoryIds(patch.categoryIds)
+        : undefined;
       if (patch.refAmount !== undefined && patch.refAmount <= 0) {
         throw new EconomyError('UNKNOWN', 'La referencia debe ser mayor que cero.');
       }
@@ -659,13 +655,15 @@ export function createEconomyService(db: SQLiteDatabase): EconomyService {
       if (patch.weeklyTarget != null && patch.weeklyTarget <= 0) {
         throw new EconomyError('UNKNOWN', 'La meta semanal debe ser mayor que cero.');
       }
-      await updateActivityRow(db, id, {
-        name: name ?? undefined,
-        categoryId: patch.categoryId,
-        unit: patch.unit,
-        refAmount: patch.refAmount,
-        dailyFullCount: patch.dailyFullCount,
-        weeklyTarget: patch.weeklyTarget,
+      await db.withTransactionAsync(async () => {
+        await updateActivityRow(db, id, {
+          name: name ?? undefined,
+          categoryIds,
+          unit: patch.unit,
+          refAmount: patch.refAmount,
+          dailyFullCount: patch.dailyFullCount,
+          weeklyTarget: patch.weeklyTarget,
+        });
       });
       const updated = await findActivity(db, id);
       if (!updated) throw new EconomyError('ACTIVITY_NOT_FOUND', 'Ese hábito ya no existe.');

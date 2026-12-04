@@ -6,7 +6,12 @@ import { toTransaction } from '../mappers';
 import type { TransactionJoinedRow, TransactionRow } from '../sqliteTypes';
 
 const SELECT_JOINED = `
-  SELECT t.*, a.name AS activity_name, a.kind AS activity_kind, c.name AS category_name
+  SELECT t.*, a.name AS activity_name, a.kind AS activity_kind, c.name AS category_name,
+    (SELECT group_concat(c2.name, char(31))
+       FROM activity_categories ac
+       JOIN categories c2 ON c2.id = ac.category_id
+      WHERE ac.activity_id = a.id
+      ORDER BY ac.sort_order, c2.sort_order) AS category_names
   FROM transactions t
   LEFT JOIN activities a ON a.id = t.activity_id
   LEFT JOIN categories c ON c.id = a.category_id
