@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/estado-1.0.0-FFC83D" alt="Versión 1.0.0" />
+  <img src="https://img.shields.io/badge/estado-1.1.0-FFC83D" alt="Versión 1.1.0" />
   <img src="https://img.shields.io/badge/Expo%20SDK-58-000020" alt="Expo SDK 58" />
   <img src="https://img.shields.io/badge/React%20Native-0.88-61DAFB" alt="React Native 0.88" />
   <img src="https://img.shields.io/badge/TypeScript-5.9-3178C6" alt="TypeScript 5.9" />
@@ -79,7 +79,7 @@ npx expo start --lan
 # escanea el QR con Expo Go (Android o iOS)
 ```
 
-Para el APK: Actions → **Android APK** → *Run workflow* (o push del tag `v1.0.0`). El artefacto queda como `vicio-capital-1.0.0.apk` y se instala por «orígenes desconocidos». Verificación local: `npm run typecheck` y `npm test`.
+Para el APK: Actions → **Android APK** → *Run workflow* (o push del tag `v1.1.0`). El artefacto queda como `vicio-capital-1.1.0.apk` y se instala por «orígenes desconocidos». Verificación local: `npm run typecheck` y `npm test`.
 
 ## Datos y desarrollo
 
@@ -99,7 +99,7 @@ Las actualizaciones de esquema son versionadas: v1 crea las tablas, v2 añade la
 
 ## Estado
 
-- **Funciona hoy:** registro de hábitos y vicios, rachas, saldo con Bóveda FIFO, deudas, Salud con gráfica de tendencia, recordatorios mensuales y build de APK en Actions para la 1.0.0.
+- **Funciona hoy:** registro de hábitos y vicios, rachas, saldo con Bóveda FIFO, deudas, Salud con gráfica de tendencia, recordatorios mensuales y build de APK en Actions para la 1.1.0.
 - **Siguiente:** captura real en el README, firma de release propia y gestión avanzada de categorías (renombrar, recolorear o archivar).
 
 ## Contacto
