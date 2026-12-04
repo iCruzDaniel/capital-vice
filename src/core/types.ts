@@ -147,6 +147,7 @@ export interface EarnInput {
   weight: Weight;
   qty: number;
   refAmount: number;
+  dailyFullCount: number;
   streakDays: number;
   /** 1-based: the first registration of the day is 1. */
   sameDayRegistration: number;

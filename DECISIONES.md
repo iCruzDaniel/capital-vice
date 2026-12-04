@@ -12,7 +12,7 @@ Registro de todas las suposiciones y desviaciones adoptadas durante la implement
 | Dinero | Enteros en **centésimas de crédito** (7.20 → 720) guardados como `number` de JS. El rango seguro de `number` (±9.007e15) excede cualquier saldo realista; no se usa `Long`. |
 | Fechas | `timestamp` en ms UTC + `logicalDay` (`YYYY-MM-DD`) calculado con corte a las 04:00 en la zona del dispositivo (`Intl.DateTimeFormat`). |
 | Persistencia | SQLite vía `expo-sqlite`. Esquema réplica §2: `category`, `activity`, `credit_lot`, `transaction`, `lot_consumption`, `debt` (fila única `id = 1`), `config` (clave/valor JSON), `weight_history`, más `day_reference`. |
-| Migraciones | `PRAGMA user_version` con migraciones versionadas e idempotentes. La v1 crea el esquema base; la v2 añade `activity_categories` y copia la categoría única de cada hábito. Si la base es más nueva que la app, el arranque no escribe y la UI pide actualizar. |
+| Migraciones | `PRAGMA user_version` con migraciones versionadas e idempotentes. La v1 crea el esquema base; la v2 añade `activity_categories` y copia la categoría única de cada hábito; la v3 aplana categorías; la v4 abona 50.00 créditos únicos a instalaciones nuevas y bases 1.0.0. Si la base es más nueva que la app, el arranque no escribe y la UI pide actualizar. |
 | Constantes | Todas las reglas viven en `DEFAULT_CONFIG` (`src/core/config.ts`) y llegan por parámetro (`ConfigSistema`) a cada función pura; la UI nunca repite valores de negocio. |
 
 ## Reglas y casos límite
@@ -24,13 +24,13 @@ Registro de todas las suposiciones y desviaciones adoptadas durante la implement
 | Límite de deuda | `max(10% × referencia del día, 10 créditos)` (pregunta abierta 1). |
 | Deuda y ganancias | Con `debt > 0`: ganancia ×0.8, se paga primero la deuda y el sobrante crea lote. El pago se registra como `DEBT_PAYMENT` separado, enlazado por `multipliersJson.originalTxId`. |
 | Racha | Por hábito individual (pregunta abierta 4), con 1 día de gracia por semana configurable. |
-| Tope diario por hábito | 1.º–2.º registro ×1.0, 3.º ×0.5, 4.º+ ×0.0 (pregunta abierta 3), configurable. |
+| Tope diario por hábito | 1.º–2.º registro ×1.0, 3.º ×0.5, 4.º+ ×0.0 (pregunta abierta 3), configurable por hábito con `Activity.dailyFullCount`; el valor global solo es el default de creación. |
 | Edición/borrado (§3.10) | Soft delete + `reverse()` compensatorio dentro de una transacción SQL: se restauran unidades de lotes consumidos, se deshace el pago de deuda/déficit y se borra el lote creado. No se recalcula toda la historia; el historial previo conserva sus snapshots. |
 | Inmutabilidad (§3.9) | `multipliersJson` por transacción incluye base, fCantidad, fRacha, fTopeDiario, fDeuda, fReincidencia, antigüedad por lote, `debtPayment`, `deficitCreated` y `originalTxId`. |
 | CRUD de categorías (F1-1) | `createCategory`, `updateCategory` y `archiveCategory` en el servicio. Las categorías son planas: no hay subcategorías ni movimiento entre padres. La creación vive en el formulario de hábito con nombre y color; archivar una categoría archiva los hábitos que la usan. |
-| CRUD de hábitos (F1-2) | `createActivity`, `updateActivity` (nombre, categorías, unidad, referencia, tope diario, meta semanal) y `archiveActivity`. Un hábito puede pertenecer a varias categorías; la primera seleccionada es la principal y la que usan los lotes FIFO. El peso sigue su propio camino (`changeWeight`) por el cooldown de 30 días. |
+| CRUD de hábitos (F1-2) | `createActivity`, `updateActivity` (nombre, categorías, unidad, referencia, tope diario, meta semanal) y `archiveActivity`. Un hábito puede pertenecer a varias categorías; la primera seleccionada es la principal y la que usan los lotes FIFO. La meta semanal acepta 0 en un vicio y exige al menos 1 en un beneficio. El peso sigue su propio camino (`changeWeight`) por el cooldown de 30 días. |
 | F5 (emparejamiento) | El consumo FIFO acepta `allowedCategoryIds` desde el inicio, pero el servicio lo llama sin filtro: no hay UI ni reglas de emparejamiento activas. Queda inerte hasta aprobación explícita. |
-| Datos iniciales | El APK arranca con configuración, deuda en cero y las categorías base (Física, Mental, Cardio, Ocio), pero sin hábitos, lotes, movimientos ni historial. Así se puede usar desde el primer día sin datos de demostración. |
+| Datos iniciales | El APK arranca con configuración, deuda en cero, las categorías base (Física, Mental, Cardio, Ocio) y un saldo inicial de 50.00 créditos. Ese saldo se guarda como transacción `ADJUST` + lote en la categoría técnica archivada `Saldo inicial`; no hay hábitos ni datos de demostración. |
 | Datos de demo | Los hábitos Correr, Leer, Meditar y Videojuegos con sus lotes y movimientos viven en `seedDemoData`, que nunca corre en el arranque. Solo se cargan desde el menú **DEV DB** (`__DEV__`): llenar demo, vaciar, restablecer base y ver estadísticas. |
 
 ## Interfaz
@@ -67,8 +67,8 @@ Registro de todas las suposiciones y desviaciones adoptadas durante la implement
 
 | Tema | Decisión |
 |---|---|
-| Pruebas | 14 suites / 62 tests unitarios en `src/core/__tests__` (T1–T20 + serie temporal de flujos). `npm test` en verde. |
-| Tests de integración SQLite | No se escribieron: el entorno no tiene Android SDK ni emulador (`adb`, `gradle` ausentes), así que no se puede ejercitar la BD real. La lógica probada vive en `src/core`; el servicio se validó con `tsc --noEmit` y bundle de producción. |
+| Pruebas | 14 suites / 63 tests unitarios en `src/core/__tests__` (T1–T20 + serie temporal de flujos). `npm test` en verde. |
+| Tests de integración SQLite | No se escribieron tests automatizados: el entorno no tiene Android SDK ni emulador (`adb`, `gradle` ausentes), así que no se puede ejercitar la BD real. La migración v4 se validó aparte con `node:sqlite` (fresh, replay y actualización con `day_reference`); la lógica probada vive en `src/core` y el servicio se validó con `tsc --noEmit` y bundle de producción. |
 | Build | `npx tsc --noEmit` sin errores y `npx expo export --platform android` produce el bundle correctamente. |
 | `package.json` | Se eliminó la clave `"jest"` para que `jest.config.js` (proyecto `core`, entorno node, babel-jest) sea la única fuente de configuración. |
 

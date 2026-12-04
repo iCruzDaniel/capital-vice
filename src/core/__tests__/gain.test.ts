@@ -6,6 +6,7 @@ const base: EarnInput = {
   weight: 3,
   qty: 45,
   refAmount: 30,
+  dailyFullCount: 2,
   streakDays: 10,
   sameDayRegistration: 1,
   debtAmount: 0,
@@ -22,6 +23,11 @@ describe('calculateGain', () => {
 
   it('T2: el tercer registro del día vale la mitad', () => {
     expect(calculateGain({ ...base, sameDayRegistration: 3 }).amount).toBe(360);
+  });
+
+  it('T2b: usa el tope diario configurado en el hábito', () => {
+    expect(calculateGain({ ...base, dailyFullCount: 1, sameDayRegistration: 2 }).amount).toBe(360);
+    expect(calculateGain({ ...base, dailyFullCount: 1, sameDayRegistration: 3 }).amount).toBe(0);
   });
 
   it('T3: el cuarto registro del día no vale nada', () => {

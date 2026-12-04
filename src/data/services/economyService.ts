@@ -256,6 +256,7 @@ export function createEconomyService(db: SQLiteDatabase): EconomyService {
       weight: activity.weight,
       qty: input.qty,
       refAmount: activity.refAmount,
+      dailyFullCount: activity.dailyFullCount,
       streakDays: streak,
       sameDayRegistration: registrations + 1,
       debtAmount: debtBefore,
@@ -516,19 +517,17 @@ export function createEconomyService(db: SQLiteDatabase): EconomyService {
         activities,
         todayTransactions: today.map((row) => ({
           ...toTransactionView(row),
-          isEditable: canEditTransaction(
-            { timestamp: row.timestamp, deletedAt: row.deleted_at },
-            at,
-            cfg,
-          ).allowed,
+          isEditable:
+            (row.kind === 'EARN' || row.kind === 'SPEND') &&
+            canEditTransaction({ timestamp: row.timestamp, deletedAt: row.deleted_at }, at, cfg)
+              .allowed,
         })),
         recentTransactions: recent.map((row) => ({
           ...toTransactionView(row),
-          isEditable: canEditTransaction(
-            { timestamp: row.timestamp, deletedAt: row.deleted_at },
-            at,
-            cfg,
-          ).allowed,
+          isEditable:
+            (row.kind === 'EARN' || row.kind === 'SPEND') &&
+            canEditTransaction({ timestamp: row.timestamp, deletedAt: row.deleted_at }, at, cfg)
+              .allowed,
         })),
         vaultLots: await vaultViews(at, cfg),
         categories: await listCategories(db),
@@ -547,7 +546,9 @@ export function createEconomyService(db: SQLiteDatabase): EconomyService {
       const rows = day ? await listByDay(db, day) : await listRecent(db, 50);
       return rows.map((row) => ({
         ...toTransactionView(row),
-        isEditable: canEditTransaction({ timestamp: row.timestamp, deletedAt: row.deleted_at }, at, cfg).allowed,
+        isEditable:
+          (row.kind === 'EARN' || row.kind === 'SPEND') &&
+          canEditTransaction({ timestamp: row.timestamp, deletedAt: row.deleted_at }, at, cfg).allowed,
       }));
     },
 
@@ -616,6 +617,17 @@ export function createEconomyService(db: SQLiteDatabase): EconomyService {
       const name = input.name.trim();
       if (name.length === 0) throw new EconomyError('UNKNOWN', 'Ponle un nombre al hábito.');
       if (input.refAmount <= 0) throw new EconomyError('UNKNOWN', 'La referencia debe ser mayor que cero.');
+      if (input.dailyFullCount !== undefined && input.dailyFullCount < 1) {
+        throw new EconomyError('UNKNOWN', 'El tope diario debe ser al menos 1.');
+      }
+      if (input.weeklyTarget != null) {
+        if (!Number.isFinite(input.weeklyTarget) || input.weeklyTarget < 0) {
+          throw new EconomyError('UNKNOWN', 'La meta semanal no puede ser negativa.');
+        }
+        if (input.kind === 'EARN' && input.weeklyTarget === 0) {
+          throw new EconomyError('UNKNOWN', 'En un beneficio, la meta semanal debe ser al menos 1.');
+        }
+      }
 
       const activity: Activity = {
         id: newId('act'),
@@ -652,8 +664,13 @@ export function createEconomyService(db: SQLiteDatabase): EconomyService {
       if (patch.dailyFullCount !== undefined && patch.dailyFullCount < 1) {
         throw new EconomyError('UNKNOWN', 'El tope diario debe ser al menos 1.');
       }
-      if (patch.weeklyTarget != null && patch.weeklyTarget <= 0) {
-        throw new EconomyError('UNKNOWN', 'La meta semanal debe ser mayor que cero.');
+      if (patch.weeklyTarget != null) {
+        if (!Number.isFinite(patch.weeklyTarget) || patch.weeklyTarget < 0) {
+          throw new EconomyError('UNKNOWN', 'La meta semanal no puede ser negativa.');
+        }
+        if (activity.kind === 'EARN' && patch.weeklyTarget === 0) {
+          throw new EconomyError('UNKNOWN', 'En un beneficio, la meta semanal debe ser al menos 1.');
+        }
       }
       await db.withTransactionAsync(async () => {
         await updateActivityRow(db, id, {

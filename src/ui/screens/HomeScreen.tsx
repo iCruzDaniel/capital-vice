@@ -33,8 +33,13 @@ const DEMO = {
 
 function MovementRow({ tx, onPress }: { tx: TransactionView; onPress?: () => void }) {
   const isDebt = tx.kind === 'DEBT_PAYMENT';
-  const title = isDebt ? 'Pago de deuda' : tx.activityName;
-  const subtitle = isDebt ? 'Sistema' : `${tx.categoryName} · ${tx.qty} registros`;
+  const isInitial = tx.kind === 'ADJUST';
+  const title = isDebt ? 'Pago de deuda' : isInitial ? 'Saldo inicial' : tx.activityName;
+  const subtitle = isDebt
+    ? 'Sistema'
+    : isInitial
+      ? 'Créditos de bienvenida'
+      : `${tx.categoryName} · ${tx.qty} registros`;
 
   return (
     <Pressable
@@ -76,7 +81,10 @@ export function HomeScreen() {
 
   const greeting = useMemo(() => {
     if (debt > 0) return 'Deberías. El banco lleva la cuenta.';
-    if ((eco.dashboard?.todayTransactions.length ?? 0) > 0) {
+    const hadAction = eco.dashboard?.todayTransactions.some(
+      (tx) => tx.kind === 'EARN' || tx.kind === 'SPEND',
+    );
+    if (hadAction) {
       return 'Hoy te portaste bien. El banco está sospechosamente orgulloso.';
     }
     return 'El banco abre a las 04:00. Tú decides qué haces con el día.';

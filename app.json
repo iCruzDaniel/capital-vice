@@ -2,7 +2,7 @@
   "expo": {
     "name": "Vicio Capital",
     "slug": "vicio-capital",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
@@ -13,7 +13,7 @@
         "backgroundColor": "#1A1033"
       },
       "package": "com.viciocapital.app",
-      "versionCode": 2
+      "versionCode": 3
     },
     "plugins": [
       "expo-sqlite",
@@ -30,7 +30,7 @@
     ],
     "ios": {
       "supportsTablet": false,
-      "buildNumber": "2"
+      "buildNumber": "3"
     },
     "icon": "./assets/icon.png",
     "splash": {

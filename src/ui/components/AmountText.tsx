@@ -14,7 +14,8 @@ interface AmountTextProps {
 }
 
 export function AmountText({ cents, kind, size = 14, style }: AmountTextProps) {
-  const color = kind === 'EARN' || kind === 'GAIN' ? COLORS.success : COLORS.danger;
+  const positive = kind === 'EARN' || kind === 'GAIN' || kind === 'ADJUST';
+  const color = positive ? COLORS.success : COLORS.danger;
   return (
     <Text style={[{ fontFamily: FONTS.bodyBold, fontSize: size, color }, style]}>
       {formatSigned(cents, kind)}

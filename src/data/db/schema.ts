@@ -1,5 +1,5 @@
 /** SQL migrations. Every statement must be idempotent. */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export const SCHEMA_V1: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS categories (
@@ -96,8 +96,51 @@ export const SCHEMA_V3: readonly string[] = [
   `UPDATE categories SET parent_id = NULL`,
 ];
 
+/**
+ * One-time welcome balance for fresh installs and upgrades from 1.0.0.
+ * The fixed ids make the migration safe if it is ever inspected or replayed.
+ */
+export const SCHEMA_V4: readonly string[] = [
+  `INSERT OR IGNORE INTO categories (id, parent_id, name, color, sort_order, archived)
+   VALUES ('cat-saldo-inicial', NULL, 'Saldo inicial', '#FFC83D', 0, 1)`,
+  `INSERT OR IGNORE INTO transactions
+     (id, activity_id, timestamp, logical_day, kind, qty, amount, multipliers_json, edited_at, deleted_at)
+   VALUES (
+     'tx-saldo-inicial',
+     NULL,
+     CAST(strftime('%s', 'now') AS INTEGER) * 1000,
+     date(
+       'now',
+       'localtime',
+       printf(
+         '-%d hours',
+         COALESCE(
+           (SELECT CAST(value AS INTEGER) FROM config_sistema WHERE key = 'dia_logico_corte_hora'),
+           4
+         )
+       )
+     ),
+     'ADJUST',
+     0,
+     5000,
+     '{"formula":"ADJUST"}',
+     NULL,
+     NULL
+   )`,
+  `INSERT OR IGNORE INTO credit_lots
+     (id, category_id, earned_at, initial_amount, remaining_amount, source_tx_id)
+   SELECT 'lot-saldo-inicial', 'cat-saldo-inicial', timestamp, 5000, 5000, id
+   FROM transactions
+   WHERE id = 'tx-saldo-inicial'`,
+  `UPDATE day_reference
+   SET effective_balance = effective_balance + 5000
+   WHERE day = (SELECT logical_day FROM transactions WHERE id = 'tx-saldo-inicial')
+     AND changes() > 0`,
+];
+
 export const MIGRATIONS: readonly { version: number; statements: readonly string[] }[] = [
   { version: 1, statements: SCHEMA_V1 },
   { version: 2, statements: SCHEMA_V2 },
   { version: 3, statements: SCHEMA_V3 },
+  { version: 4, statements: SCHEMA_V4 },
 ];

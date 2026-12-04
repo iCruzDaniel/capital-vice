@@ -6,8 +6,8 @@ export function formatCents(cents: number): string {
 }
 
 export function formatSigned(cents: number, kind: TxKind | 'GAIN' | 'SPEND'): string {
-  const sign = kind === 'EARN' || kind === 'GAIN' ? '+' : '−';
-  return `${sign}${formatCents(Math.abs(cents))}`;
+  const positive = kind === 'EARN' || kind === 'GAIN' || kind === 'ADJUST';
+  return `${positive ? '+' : '−'}${formatCents(Math.abs(cents))}`;
 }
 
 export function formatMultiplier(multiplier: number): string {

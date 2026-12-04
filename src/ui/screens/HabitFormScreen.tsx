@@ -154,6 +154,10 @@ export function HabitFormScreen({
   const refValue = Math.round(Number(refAmount.replace(',', '.')));
   const fullValue = Math.round(Number(dailyFullCount.replace(',', '.')));
   const weeklyValue = weeklyTarget.trim() === '' ? null : Math.round(Number(weeklyTarget));
+  const weeklyValid =
+    weeklyValue === null ||
+    (Number.isFinite(weeklyValue) &&
+      (weeklyValue > 0 || (kind === 'SPEND' && weeklyValue === 0)));
   const fieldsValid =
     name.trim().length >= 2 &&
     selectedCategoryIds.length > 0 &&
@@ -161,7 +165,7 @@ export function HabitFormScreen({
     refValue > 0 &&
     Number.isFinite(fullValue) &&
     fullValue > 0 &&
-    (weeklyValue === null || (Number.isFinite(weeklyValue) && weeklyValue > 0));
+    weeklyValid;
   const valid = weightOnly ? Boolean(activity) : fieldsValid;
 
   const save = async () => {
@@ -329,7 +333,7 @@ export function HabitFormScreen({
           <View style={styles.pair}>
             <NeoInput
               label="Referencia"
-              info="Cantidad de unidades que completan un registro. Ejemplo: 30 minutos si corres 30 minutos."
+              info="En un beneficio, cuántas unidades completan un registro: 30 min de carrera = 1×; 60 min = 2×. En un vicio, cuántas unidades cuentan como un registro de gasto: 1 partida = 1×; 2 partidas = 2×."
               value={refAmount}
               onChangeText={setRefAmount}
               keyboardType="number-pad"
@@ -339,7 +343,7 @@ export function HabitFormScreen({
             />
             <NeoInput
               label="Completos/día"
-              info="Registros completos que puedes hacer al día antes de que el pago extra se reduzca."
+              info="En un beneficio, cuántos registros pagan completo antes de bajar (por defecto 2); el siguiente paga 50 % y los demás 0. En un vicio no cambia el costo: cada repetición sube la reincidencia de los últimos 7 días."
               value={dailyFullCount}
               onChangeText={setDailyFullCount}
               keyboardType="number-pad"
@@ -351,19 +355,25 @@ export function HabitFormScreen({
 
           <NeoInput
             label="Meta semanal (opcional)"
-            info="Objetivo opcional de registros por semana. Es una guía; no bloquea registrar más."
+            info="En un beneficio, cuántos registros quieres completar por semana. En un vicio puedes poner 0 para proponerte no registrarlo; es una guía y no bloquea registrar."
             value={weeklyTarget}
             onChangeText={setWeeklyTarget}
             keyboardType="number-pad"
             maxLength={2}
-            placeholder="4"
+            placeholder={kind === 'SPEND' ? '0' : '4'}
             editable={!weightOnly}
           />
+          {!weightOnly && kind === 'EARN' && weeklyValue === 0 ? (
+            <Text style={styles.fieldError}>
+              En un beneficio, la meta semanal debe ser al menos 1. Usa 0 solo en un vicio.
+            </Text>
+          ) : null}
 
           {!weightOnly ? (
             <Text style={styles.helper}>
-              La referencia define cuántas unidades valen un registro completo. Los pesos 4 y 5 pagan
-              más por registrar, pero el tope diario frena el abuso.
+              La referencia define cuántas unidades forman un registro completo. En beneficios,
+              completos/día frena el pago extra; en vicios, la reincidencia de 7 días sube el costo.
+              Los pesos 4 y 5 pagan o cuestan más.
             </Text>
           ) : null}
 
@@ -485,6 +495,12 @@ const styles = StyleSheet.create({
     borderColor: COLORS.ink,
     borderRadius: RADII.input,
     padding: 10,
+  },
+  fieldError: {
+    fontFamily: FONTS.body,
+    fontSize: 11,
+    lineHeight: 16,
+    color: COLORS.pink,
   },
   modalBackdrop: {
     flex: 1,

@@ -10,6 +10,7 @@ describe('inmutabilidad de los multiplicadores', () => {
       weight: 3,
       qty: 30,
       refAmount: 30,
+      dailyFullCount: 2,
       streakDays: 0,
       sameDayRegistration: 1,
       debtAmount: 0,
