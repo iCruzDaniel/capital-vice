@@ -10,6 +10,7 @@ import { NeoChip } from '../components/NeoChip';
 import { NeoInput } from '../components/NeoInput';
 import { Screen } from '../components/Screen';
 import { ScreenHeader } from '../components/ScreenHeader';
+import { ToastHost, useToast } from '../components/Toast';
 import { useEconomy } from '../hooks/economy';
 import { COLORS, FONTS, TYPE } from '../theme/tokens';
 
@@ -22,10 +23,10 @@ interface EditTransactionScreenProps {
 
 export function EditTransactionScreen({ tx, onClose }: EditTransactionScreenProps) {
   const eco = useEconomy();
+  const { showToast } = useToast();
   const [qty, setQty] = useState(String(tx.qty));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const qtyValue = Number(qty.replace(',', '.'));
   const validQty = Number.isFinite(qtyValue) && qtyValue > 0;
@@ -34,12 +35,18 @@ export function EditTransactionScreen({ tx, onClose }: EditTransactionScreenProp
   const save = async () => {
     if (!validQty) return;
     setBusy(true);
-    setError(null);
     try {
       await eco.editTransaction(tx.id, { qty: qtyValue });
+      showToast({
+        message: `Registro de «${tx.activityName || 'deuda'}» actualizado.`,
+        tone: 'success',
+      });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo editar.');
+      showToast({
+        message: err instanceof Error ? err.message : 'No se pudo editar.',
+        tone: 'error',
+      });
     } finally {
       setBusy(false);
     }
@@ -51,12 +58,15 @@ export function EditTransactionScreen({ tx, onClose }: EditTransactionScreenProp
       return;
     }
     setBusy(true);
-    setError(null);
     try {
       await eco.deleteTransaction(tx.id);
+      showToast({ message: 'Registro eliminado.', tone: 'success' });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo eliminar.');
+      showToast({
+        message: err instanceof Error ? err.message : 'No se pudo eliminar.',
+        tone: 'error',
+      });
     } finally {
       setBusy(false);
     }
@@ -95,8 +105,6 @@ export function EditTransactionScreen({ tx, onClose }: EditTransactionScreenProp
           congelado: el historial es inmutable.
         </Text>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-
         <NeoButton
           label={busy ? 'Guardando…' : 'Guardar cambios'}
           variant="yellow"
@@ -110,6 +118,7 @@ export function EditTransactionScreen({ tx, onClose }: EditTransactionScreenProp
           onPress={remove}
         />
       </Screen>
+      <ToastHost />
     </Modal>
   );
 }
@@ -121,5 +130,4 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   label: { fontFamily: FONTS.body, fontSize: 13, color: COLORS.ink },
   helper: { fontFamily: FONTS.body, fontSize: 12, lineHeight: 18, color: COLORS.ink, opacity: 0.75 },
-  error: { fontFamily: FONTS.bodyBold, fontSize: 12, color: COLORS.danger },
 });

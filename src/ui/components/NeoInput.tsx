@@ -1,10 +1,19 @@
 import React from 'react';
-import { StyleSheet, Text, TextInput, View, type KeyboardTypeOptions } from 'react-native';
+import {
+  StyleSheet,
+  TextInput,
+  View,
+  type KeyboardTypeOptions,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 
 import { COLORS, FONTS, RADII } from '../theme/tokens';
+import { FieldLabel } from './FieldLabel';
 
 interface NeoInputProps {
   label?: string;
+  info?: string;
   value: string;
   onChangeText: (value: string) => void;
   placeholder?: string;
@@ -12,10 +21,14 @@ interface NeoInputProps {
   maxLength?: number;
   accessibilityLabel?: string;
   editable?: boolean;
+  autoFocus?: boolean;
+  containerStyle?: StyleProp<ViewStyle>;
+  inputRef?: React.Ref<React.ComponentRef<typeof TextInput>>;
 }
 
 export function NeoInput({
   label,
+  info,
   value,
   onChangeText,
   placeholder,
@@ -23,11 +36,16 @@ export function NeoInput({
   maxLength,
   accessibilityLabel,
   editable = true,
+  autoFocus = false,
+  containerStyle,
+  inputRef,
 }: NeoInputProps) {
   return (
-    <View style={styles.wrapper}>
-      {label ? <Text style={styles.label}>{label}</Text> : null}
+    <View style={[styles.wrapper, containerStyle]}>
+      {label ? <FieldLabel label={label} info={info} /> : null}
       <TextInput
+        ref={inputRef}
+        autoFocus={autoFocus}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
@@ -43,8 +61,7 @@ export function NeoInput({
 }
 
 const styles = StyleSheet.create({
-  wrapper: { flex: 1, gap: 6 },
-  label: { fontFamily: FONTS.bodyBold, fontSize: 13, color: COLORS.ink },
+  wrapper: { gap: 6 },
   input: {
     height: 48,
     borderWidth: 3,
